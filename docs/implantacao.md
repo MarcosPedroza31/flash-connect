@@ -2,7 +2,7 @@
 
 ## Estado atual (09/12/2026)
 - Supabase: projeto `flash-connect` (ref `xnbgkumjchlieyhazlyz`, região EUA, decisão do dono). Migrações 0001–0004 aplicadas, funções `agent-gateway` e `integration-test` implantadas, 3 lojas e o proprietário cadastrados. Site URL de autenticação: https://flash-connect-zooj.netlify.app
-- Netlify: projeto `flash-connect-zooj`, deploy automático da branch `main`. No plano gratuito só commits de membros da equipe são publicados.
+- Netlify: projeto `flash-connect-zooj`, deploy automático da branch `main`. No plano gratuito só commits de membros da equipe são publicados: a conta Netlify do dono precisa ter o GitHub conectado (Configurações do usuário → Contas conectadas) e os commits saem com o autor MarcosPedroza31.
 - Novos usuários: convidar em Authentication → Users → Send invitation; o link abre a tela "Crie sua senha" do app. Depois vincular em `profiles`/`employees` (abaixo).
 
 ## 1. Supabase
