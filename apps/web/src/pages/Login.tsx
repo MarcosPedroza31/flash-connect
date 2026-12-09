@@ -5,20 +5,43 @@ import { DEFAULT_ROLES, type RoleKey } from '@/lib/permissions'
 import { Alert, Button, Card, Input } from '@/components/ui'
 
 export function Login() {
-  const { demo, profile, signIn, setDemoRole } = useAuth()
+  const { demo, loading, session, profile, needsPassword, signIn, signOut, setDemoRole, setPassword: savePassword, resetPassword } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (profile) return <Navigate to="/" replace />
+  if (profile && !needsPassword) return <Navigate to="/" replace />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    setBusy(true); setError(null)
+    setBusy(true); setError(null); setInfo(null)
     const err = await signIn(email.trim(), password)
     setBusy(false)
     if (err) setError(err)
+  }
+
+  const submitNewPassword = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    if (password.length < 8) return setError('A senha precisa ter pelo menos 8 caracteres.')
+    if (password !== confirm) return setError('As senhas não conferem.')
+    setBusy(true)
+    const err = await savePassword(password)
+    setBusy(false)
+    if (err) setError(err)
+  }
+
+  const forgot = async () => {
+    setError(null); setInfo(null)
+    if (!email.trim()) return setError('Digite seu e-mail acima para receber o link.')
+    setBusy(true)
+    const err = await resetPassword(email.trim())
+    setBusy(false)
+    if (err) setError(err)
+    else setInfo('Se o e-mail estiver cadastrado, você vai receber um link para criar uma nova senha.')
   }
 
   return (
@@ -45,14 +68,35 @@ export function Login() {
               ))}
             </div>
           </Card>
+        ) : needsPassword ? (
+          <Card className="p-6">
+            <form onSubmit={submitNewPassword} className="grid gap-4">
+              <div>
+                <h2 className="text-[17px] font-semibold">Crie sua senha</h2>
+                <p className="mt-1 text-sm text-muted">{session?.user.email}</p>
+              </div>
+              <Input id="new-password" label="Nova senha" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Input id="confirm-password" label="Repita a senha" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              {error && <Alert tone="danger" title={error} />}
+              <Button type="submit" size="lg" loading={busy}>Salvar senha e entrar</Button>
+            </form>
+          </Card>
+        ) : session && !profile && !loading ? (
+          <Card className="p-6">
+            <Alert tone="warning" title="Conta ainda não vinculada">
+              Seu login existe, mas ainda não foi ligado a um cadastro de funcionário. Peça ao administrador para vincular sua conta.
+            </Alert>
+            <Button variant="secondary" size="lg" className="mt-4 w-full" onClick={() => void signOut()}>Sair</Button>
+          </Card>
         ) : (
           <Card className="p-6">
             <form onSubmit={submit} className="grid gap-4">
               <Input id="email" label="E-mail" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
               <Input id="password" label="Senha" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
               {error && <Alert tone="danger" title={error} />}
+              {info && <Alert tone="info" title={info} />}
               <Button type="submit" size="lg" loading={busy}>Entrar</Button>
-              <p className="text-center text-xs text-muted">Acesso individual. Administradores usam verificação em duas etapas.</p>
+              <button type="button" onClick={() => void forgot()} className="text-center text-sm text-primary">Esqueci minha senha</button>
             </form>
           </Card>
         )}

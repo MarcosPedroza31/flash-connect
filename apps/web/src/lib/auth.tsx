@@ -24,11 +24,21 @@ type AuthState = {
   signOut: () => Promise<void>
   /** Só no modo demonstração: troca o cargo simulado. */
   setDemoRole: (r: RoleKey) => void
+  /** true quando a pessoa chegou por convite ou recuperação e precisa definir a senha. */
+  needsPassword: boolean
+  setPassword: (password: string) => Promise<string | null>
+  resetPassword: (email: string) => Promise<string | null>
 }
 
 const Ctx = createContext<AuthState | null>(null)
 
 const DEMO_KEY = 'fc-demo-role'
+const SET_PW_KEY = 'fc-set-password'
+
+// Links de convite e de recuperação chegam com type=invite|recovery na URL.
+if (typeof window !== 'undefined' && /type=(invite|recovery)/.test(window.location.hash + window.location.search)) {
+  sessionStorage.setItem(SET_PW_KEY, '1')
+}
 
 function demoProfile(role: RoleKey): Profile {
   return {
@@ -47,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [permissions, setPermissions] = useState<Set<Permission>>(new Set())
+  const [needsPassword, setNeedsPassword] = useState(() => sessionStorage.getItem(SET_PW_KEY) === '1')
   const [demoRole, setDemoRoleState] = useState<RoleKey | null>(() => (localStorage.getItem(DEMO_KEY) as RoleKey) || null)
 
   const loadProfile = useCallback(async (s: Session | null) => {
@@ -66,7 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await loadProfile(data.session)
       setLoading(false)
     })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === 'PASSWORD_RECOVERY') { sessionStorage.setItem(SET_PW_KEY, '1'); setNeedsPassword(true) }
       setSession(s)
       void loadProfile(s)
     })
@@ -93,8 +105,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await supabase?.auth.signOut()
       },
       setDemoRole: (r) => { localStorage.setItem(DEMO_KEY, r); setDemoRoleState(r) },
+      needsPassword: !demo && needsPassword && !!session,
+      setPassword: async (password) => {
+        if (!supabase) return 'Supabase não configurado.'
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) return /should be different/i.test(error.message) ? 'Use uma senha diferente da anterior.' : 'Não foi possível salvar a senha. Tente novamente.'
+        sessionStorage.removeItem(SET_PW_KEY); setNeedsPassword(false)
+        return null
+      },
+      resetPassword: async (email) => {
+        if (!supabase) return 'Supabase não configurado.'
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+        return error ? 'Não foi possível enviar o e-mail. Tente novamente em alguns minutos.' : null
+      },
     }
-  }, [demo, demoRole, loading, permissions, profile, session])
+  }, [demo, demoRole, loading, needsPassword, permissions, profile, session])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

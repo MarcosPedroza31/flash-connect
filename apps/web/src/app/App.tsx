@@ -22,9 +22,9 @@ const BUILT: Record<string, () => React.ReactElement> = {
 }
 
 function Protected() {
-  const { loading, profile } = useAuth()
+  const { loading, profile, needsPassword } = useAuth()
   if (loading) return <div className="mx-auto max-w-[1280px] p-6"><DashboardSkeleton /></div>
-  if (!profile) return <Navigate to="/entrar" replace />
+  if (!profile || needsPassword) return <Navigate to="/entrar" replace />
   return <AppShell />
 }
 
