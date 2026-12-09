@@ -28,3 +28,6 @@ npm run dev
 - [Decisões técnicas](docs/decisoes.md)
 - [Implantação](docs/implantacao.md)
 - [Próximos passos](docs/proximos-passos.md)
+
+## Publicação
+O app é publicado no Netlify a cada envio para a branch `main` (https://flash-connect-zooj.netlify.app). Detalhes em `docs/implantacao.md`.
