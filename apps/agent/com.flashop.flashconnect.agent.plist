@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- LaunchAgent (sessão gráfica do usuário, necessária para automação de tela). Copiar para ~/Library/LaunchAgents/ -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.flashop.flashconnect.agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>--experimental-strip-types</string>
+    <string>/Users/Shared/flash-connect/apps/agent/src/index.ts</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>FC_GATEWAY_URL</key><string>https://SEU-PROJETO.supabase.co/functions/v1/agent-gateway</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Users/Shared/flash-connect/agent.log</string>
+  <key>StandardErrorPath</key><string>/Users/Shared/flash-connect/agent.err.log</string>
+</dict>
+</plist>

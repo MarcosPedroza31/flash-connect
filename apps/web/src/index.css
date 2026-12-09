@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tokens Flashop (editáveis pelo Admin → Identidade visual; ver design-system/theme.ts) */
+:root {
+  --fc-primary: #FF6900;
+  --fc-primary-ink: #FFFFFF;
+  --fc-bg: #F5F5F7;
+  --fc-surface: #FFFFFF;
+  --fc-text: #1D1D1F;
+  --fc-muted: #86868B;
+  --fc-muted-strong: #6E6E73;
+  --fc-border: #E5E5EA;
+  --fc-success: #1F8A4C;
+  --fc-warning: #B25E00;
+  --fc-danger: #D70015;
+  --fc-info: #0066CC;
+}
+.dark {
+  --fc-bg: #111113;
+  --fc-surface: #242426;
+  --fc-text: #F5F5F7;
+  --fc-muted: #98989D;
+  --fc-muted-strong: #AEAEB2;
+  --fc-border: #3A3A3C;
+  --fc-success: #32D74B;
+  --fc-warning: #FF9F0A;
+  --fc-danger: #FF453A;
+  --fc-info: #0A84FF;
+}
+
+@theme inline {
+  --color-primary: var(--fc-primary);
+  --color-primary-ink: var(--fc-primary-ink);
+  --color-bg: var(--fc-bg);
+  --color-surface: var(--fc-surface);
+  --color-ink: var(--fc-text);
+  --color-muted: var(--fc-muted);
+  --color-muted-strong: var(--fc-muted-strong);
+  --color-line: var(--fc-border);
+  --color-success: var(--fc-success);
+  --color-warning: var(--fc-warning);
+  --color-danger: var(--fc-danger);
+  --color-info: var(--fc-info);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --radius-xl2: 1.25rem;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--fc-bg);
+  color: var(--fc-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabular { font-variant-numeric: tabular-nums; }
+@keyframes fc-shimmer { 0% { opacity: .55 } 50% { opacity: 1 } 100% { opacity: .55 } }
+.fc-skeleton { animation: fc-shimmer 1.4s ease-in-out infinite; background: var(--fc-border); }
+@keyframes fc-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.fc-in { animation: fc-in .22s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .fc-in, .fc-skeleton { animation: none } }
