@@ -11,9 +11,11 @@ import { Integracoes } from '@/pages/Integracoes'
 import { Automacao } from '@/pages/Automacao'
 import { Auditoria, Notificacoes } from '@/pages/Simple'
 import { ModulePage } from '@/pages/ModulePage'
+import { Estoque } from '@/pages/Estoque'
 
 const BUILT: Record<string, () => React.ReactElement> = {
   dashboard: () => <Dashboard />,
+  estoque: () => <Estoque />,
   integracoes: () => <Integracoes />,
   automacao: () => <Automacao />,
   notificacoes: () => <Notificacoes />,

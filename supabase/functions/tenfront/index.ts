@@ -1,7 +1,10 @@
 // Edge Function: leitura do Tenfront pela API oficial v2 (somente GET).
 // As chaves ficam nos segredos da função (TENFRONT_KEY_*, uma por empresa/loja)
 // e nunca saem daqui. Rotas usadas, todas documentadas em
-// https://api.tenfront.com/v2/docs: GET /v2/lojas e GET /v2/atendimentos.
+// https://api.tenfront.com/v2/docs: GET /v2/lojas, /v2/atendimentos,
+// /v2/estoque-identificado e /v2/estoque-nao-identificado.
+//
+// Corpo: { acao: 'vendas' } (padrão) ou { acao: 'estoque', busca: '<nome, SKU ou IMEI>' }.
 //
 // Permissões (aplicadas aqui, não só na tela):
 // - dashboard.executivo ou vendas.ver_todas: todas as lojas e vendedores.
@@ -61,6 +64,58 @@ function mondayOf(d: string) {
 const cache = new Map<string, { at: number; data: unknown }>()
 const TTL = 60_000
 
+function lojaNome(name: string) {
+  return NOMES[name.replace(/^TENFRONT_KEY_?/i, '').toUpperCase()] ?? name
+}
+
+// Consulta de estoque e preço em todas as lojas. Custo só com custos.ver.
+async function estoque(busca: string, verCusto: boolean) {
+  const q = busca.trim()
+  const digits = q.replace(/\D/g, '')
+  const porImei = /^\d{14,16}$/.test(digits) && digits.length === q.replace(/\s/g, '').length
+  const ks = keys()
+  const results = await Promise.allSettled(ks.map(async (k) => {
+    const loja = lojaNome(k.name)
+    const ident = await get(k.token, '/v2/estoque-identificado', porImei ? { imei: digits, limit: '50' } : { produto: q, limit: '100' })
+    // deno-lint-ignore no-explicit-any
+    const unidades = (ident.data ?? []).filter((u: any) => !u.excluido_em).map((u: any) => ({
+      tipo: 'unidade' as const,
+      loja,
+      local: u.local ?? null,
+      vendavel: u.local_vendavel ?? null,
+      produto: u.produto_nome ?? u.descricao ?? 'Produto',
+      sku: u.sku ?? u.item_sku ?? null,
+      memoria: u.memoria ?? null,
+      cor: u.cor ?? null,
+      imei: u.imei_serial ?? null,
+      numero_serie: u.numero_serie ?? null,
+      bateria_pct: u.bateria_pct ?? null,
+      situacao: u.situacao ?? null,
+      preco_varejo_cents: u.preco_varejo_cents ?? u.preco_venda_unidade_cents ?? null,
+      preco_atacado_cents: u.preco_atacado_cents ?? null,
+      custo_cents: verCusto ? (u.custo_cents ?? null) : undefined,
+      quantidade: u.quantidade ?? 1,
+    }))
+    let saldos: typeof unidades = []
+    if (!porImei) {
+      const ni = await get(k.token, '/v2/estoque-nao-identificado', { produto: q, limit: '100' })
+      // deno-lint-ignore no-explicit-any
+      saldos = (ni.data ?? []).filter((x: any) => (x.saldo ?? 0) > 0).map((x: any) => ({
+        tipo: 'saldo' as const, loja, local: null, vendavel: null,
+        produto: x.produto_nome ?? x.descricao ?? 'Produto', sku: x.sku ?? null, memoria: x.memoria ?? null, cor: null,
+        imei: null, numero_serie: null, bateria_pct: null, situacao: null,
+        preco_varejo_cents: x.preco_varejo_cents ?? null, preco_atacado_cents: x.preco_atacado_cents ?? null,
+        custo_cents: verCusto ? (x.custo_medio_cents ?? null) : undefined,
+        quantidade: x.saldo,
+      }))
+    }
+    return [...unidades, ...saldos]
+  }))
+  const erros = results.flatMap((r, i) => (r.status === 'rejected' ? [`${lojaNome(ks[i].name)}: ${(r.reason as Error).message}`] : []))
+  const itens = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  return { ok: true, busca: q, por_imei: porImei, atualizado_em: new Date().toISOString(), erros, itens }
+}
+
 async function loadStore(k: { name: string; token: string }, from: string, to: string) {
   const ck = `${k.name}|${from}|${to}`
   const hit = cache.get(ck)
@@ -69,8 +124,7 @@ async function loadStore(k: { name: string; token: string }, from: string, to: s
   const lojas = await get(k.token, '/v2/lojas')
   const l = lojas?.data?.[0]
   // Nome pelo sufixo do segredo: no Tenfront duas lojas têm o mesmo nome fantasia.
-  const suf = k.name.replace(/^TENFRONT_KEY_?/i, '').toUpperCase()
-  const loja = { id: l?.id ?? k.name, nome: NOMES[suf] ?? (l?.nome_fantasia || l?.nome || k.name) }
+  const loja = { id: l?.id ?? k.name, nome: lojaNome(k.name) }
   const vendas: Atendimento[] = []
   let cursor: string | null = null
   for (let page = 0; page < 25; page++) {
@@ -98,6 +152,19 @@ Deno.serve(async (req) => {
     user.rpc('tem_permissao', { p_code: 'vendas.ver_todas' }),
   ])
   const verTudo = Boolean(exec || todas)
+
+  const body = await req.json().catch(() => ({}))
+  if (body?.acao === 'estoque') {
+    const [{ data: podeEstoque }, { data: verCusto }] = await Promise.all([
+      user.rpc('tem_permissao', { p_code: 'estoque.consultar' }),
+      user.rpc('tem_permissao', { p_code: 'custos.ver' }),
+    ])
+    if (!podeEstoque) return json({ ok: false, message: 'Sem permissão para consultar estoque.' }, 403)
+    const busca = String(body.busca ?? '').slice(0, 80)
+    if (busca.trim().length < 2) return json({ ok: false, message: 'Digite pelo menos 2 caracteres.' })
+    if (!keys().length) return json({ ok: false, code: 'sem_chave', message: 'Nenhuma chave do Tenfront cadastrada nos segredos da função.' })
+    return json(await estoque(busca, Boolean(verCusto)))
+  }
   let sellerRef: string | null = null
   if (!verTudo) {
     const { data: emp } = await user.from('employees').select('tenfront_seller_ref').eq('profile_id', me.user.id).eq('active', true).maybeSingle()
