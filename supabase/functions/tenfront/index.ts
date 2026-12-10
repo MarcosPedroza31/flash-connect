@@ -4,7 +4,8 @@
 // https://api.tenfront.com/v2/docs: GET /v2/lojas, /v2/atendimentos,
 // /v2/estoque-identificado e /v2/estoque-nao-identificado.
 //
-// Corpo: { acao: 'vendas' } (padrão) ou { acao: 'estoque', busca: '<nome, SKU ou IMEI>' }.
+// Corpo: { acao: 'vendas' } (padrão), { acao: 'estoque', busca: '<nome, SKU ou IMEI>' }
+// ou { acao: 'metas' } (realizado do mês por loja, vendedor e categoria).
 //
 // Permissões (aplicadas aqui, não só na tela):
 // - dashboard.executivo ou vendas.ver_todas: todas as lojas e vendedores.
@@ -18,7 +19,7 @@ const TZ = 'America/Sao_Paulo'
 const NOMES: Record<string, string> = { JEQ: 'Jequié', ALV: 'Alves Pereira', IPI: 'Ipiaú', CD: 'Depósito (CD)' }
 
 type Pessoa = { id: string; nome: string } | null
-type Linha = { produto_nome?: string | null; quantidade?: number | null; valor_venda_cents?: number | null }
+type Linha = { produto_nome?: string | null; product_type?: string | null; quantidade?: number | null; valor_venda_cents?: number | null }
 type Atendimento = {
   id: string
   sequencia: number | null
@@ -63,6 +64,18 @@ function mondayOf(d: string) {
 // Cache curto por instância para não estourar o limite de 120 chamadas/min.
 const cache = new Map<string, { at: number; data: unknown }>()
 const TTL = 60_000
+
+function categoria(t?: string | null): 'aparelhos' | 'acessorios' | 'servicos' | 'outros' {
+  const x = (t ?? '').toLowerCase()
+  if (x.includes('dispositivo') || x.includes('aparelho')) return 'aparelhos'
+  if (x.includes('acessorio')) return 'acessorios'
+  if (x.includes('servico') || x.includes('peca')) return 'servicos'
+  return 'outros'
+}
+
+function lojaCodigo(name: string) {
+  return name.replace(/^TENFRONT_KEY_?/i, '').toLowerCase()
+}
 
 function lojaNome(name: string) {
   return NOMES[name.replace(/^TENFRONT_KEY_?/i, '').toUpperCase()] ?? name
@@ -119,12 +132,12 @@ async function estoque(busca: string, verCusto: boolean) {
 async function loadStore(k: { name: string; token: string }, from: string, to: string) {
   const ck = `${k.name}|${from}|${to}`
   const hit = cache.get(ck)
-  if (hit && Date.now() - hit.at < TTL) return hit.data as { loja: { id: string; nome: string }; vendas: Atendimento[] }
+  if (hit && Date.now() - hit.at < TTL) return hit.data as { loja: { id: string; nome: string; codigo: string }; vendas: Atendimento[] }
 
   const lojas = await get(k.token, '/v2/lojas')
   const l = lojas?.data?.[0]
   // Nome pelo sufixo do segredo: no Tenfront duas lojas têm o mesmo nome fantasia.
-  const loja = { id: l?.id ?? k.name, nome: lojaNome(k.name) }
+  const loja = { id: l?.id ?? k.name, nome: lojaNome(k.name), codigo: lojaCodigo(k.name) }
   const vendas: Atendimento[] = []
   let cursor: string | null = null
   for (let page = 0; page < 25; page++) {
@@ -185,14 +198,14 @@ Deno.serve(async (req) => {
   const lojas = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
 
   const seen = new Set<string>()
-  type Row = { loja: string; a: Atendimento }
+  type Row = { loja: string; codigo: string; a: Atendimento }
   const rows: Row[] = []
   for (const s of lojas) for (const a of s.vendas) {
     // Como no relatório de vendas do Tenfront: só atendimentos de venda (venda_apenas e upgrade).
     if (a.modo && a.modo !== 'venda_apenas' && a.modo !== 'upgrade') continue
     if (seen.has(a.id) || a.excluido_em || a.cancelado_em || a.status === 'cancelado' || !a.data_venda) continue
     if (sellerRef && a.vendedor?.id !== sellerRef) continue
-    seen.add(a.id); rows.push({ loja: s.loja.nome, a })
+    seen.add(a.id); rows.push({ loja: s.loja.nome, codigo: s.loja.codigo, a })
   }
 
   const sum = (rs: Row[]) => rs.reduce((t, r) => t + (r.a.valor_total_cents ?? 0), 0)
@@ -212,6 +225,29 @@ Deno.serve(async (req) => {
     const m = new Map<string, { nome: string; total_cents: number; vendas: number }>()
     for (const r of rs) { const k = key(r); const g = m.get(k) ?? { nome: k, total_cents: 0, vendas: 0 }; g.total_cents += r.a.valor_total_cents ?? 0; g.vendas++; m.set(k, g) }
     return [...m.values()].sort((a, b) => b.total_cents - a.total_cents)
+  }
+
+  if (body?.acao === 'metas') {
+    // Realizado do mês por loja / vendedor / categoria, pela linha de produto vendida.
+    type Acc = { qtd: number; receita_cents: number }
+    const zero = () => ({ aparelhos: { qtd: 0, receita_cents: 0 }, acessorios: { qtd: 0, receita_cents: 0 }, servicos: { qtd: 0, receita_cents: 0 }, outros: { qtd: 0, receita_cents: 0 } } as Record<string, Acc>)
+    const porLoja: Record<string, { nome: string; cat: Record<string, Acc> }> = {}
+    const porVendedor: Record<string, { id: string; nome: string; loja: string; cat: Record<string, Acc> }> = {}
+    const tipos = new Set<string>()
+    for (const r of mes) {
+      const L = (porLoja[r.codigo] ??= { nome: r.loja, cat: zero() })
+      const vid = r.a.vendedor?.id ?? 'sem'
+      const V = (porVendedor[vid + '|' + r.codigo] ??= { id: vid, nome: r.a.vendedor?.nome ?? 'Sem vendedor', loja: r.codigo, cat: zero() })
+      for (const p of r.a.produtos ?? []) {
+        tipos.add(p.product_type ?? '')
+        const c = categoria(p.product_type)
+        const q = p.quantidade ?? 1, v = p.valor_venda_cents ?? 0
+        L.cat[c].qtd += q; L.cat[c].receita_cents += v
+        V.cat[c].qtd += q; V.cat[c].receita_cents += v
+      }
+    }
+    return json({ ok: true, escopo: verTudo ? 'todas' : 'proprias', atualizado_em: new Date().toISOString(), mes: inicioMes, hoje, erros,
+      por_loja: porLoja, por_vendedor: Object.values(porVendedor), tipos: [...tipos] })
   }
 
   const ultimas = rows
