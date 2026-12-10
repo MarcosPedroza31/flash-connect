@@ -20,6 +20,7 @@ type Item = { nome: string; valor: string }
 
 const num = (s: string) => Number(String(s).replace(/\./g, '').replace(',', '.')) || 0
 const round2 = (v: number) => Math.round(v * 100) / 100
+const pct = (v?: number) => String(v ?? 0).replace('.', ',')
 
 function Line({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: 'muted' | 'success' }) {
   return (
@@ -282,9 +283,9 @@ export function Simulador() {
               <Line label="Cliente paga no total" value={formatBRL(pagamentos.reduce((t, p) => t + p.cliente, 0))} strong />
             </div>
             <div className="py-2">
-              <Line tone="muted" label={`Comissão do aparelho (${rule?.venda_celular_pct ?? 0}%)`} value={formatBRL(com.aparelho)} />
-              <Line tone="muted" label={`Comissão de acessórios (${rule?.venda_acessorio_pct ?? 0}%)`} value={formatBRL(com.acessorios)} />
-              <Line tone="muted" label={`Bônus da troca (${rule?.compra_usado_pct ?? 0}% de ${formatBRL(troca?.economia ?? 0)})`} value={formatBRL(com.troca)} />
+              <Line tone="muted" label={`Comissão do aparelho (${pct(rule?.venda_celular_pct)}%)`} value={formatBRL(com.aparelho)} />
+              <Line tone="muted" label={`Comissão de acessórios (${pct(rule?.venda_acessorio_pct)}%)`} value={formatBRL(com.acessorios)} />
+              <Line tone="muted" label={`Bônus da troca (${pct(rule?.compra_usado_pct)}% de ${formatBRL(troca?.economia ?? 0)})`} value={formatBRL(com.troca)} />
               <Line tone="muted" label="Bônus do desconto não dado" value={formatBRL(com.descontos)} />
             </div>
             <div className="pt-2"><Line label="Você recebe" value={formatBRL(totalVendedor)} strong tone="success" /></div>
