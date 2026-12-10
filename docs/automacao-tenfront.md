@@ -5,7 +5,8 @@ Levantado no Chrome do dono em 09/12/2026, sem gravar nada. Serve de base para o
 ## Acesso
 - App web: https://app.tenfront.com (login do usuário; sessão fica no navegador do agente).
 - A loja ativa aparece no menu do usuário (canto superior direito, ex.: "FLASHOP JEQUIÉ-BA"). O agente precisa conferir a loja antes de lançar.
-- Leitura de dados: o Tenfront tem um conector MCP somente leitura (lojas: DEPÓSITO (CD), FLASHOP JEQUIÉ-BA, FLASHOP ALVES PEREIRA, FLASHOP IPIAÚ-BA). Não há tela de API/token nas Configurações da loja; a forma de o servidor do Flash Connect ler o Tenfront ainda precisa ser confirmada com o Tenfront.
+- **API oficial de leitura: TenFront API v2** — https://api.tenfront.com/v2/docs (OpenAPI em /v2/openapi.yaml). Só GET, `Authorization: Bearer <token>`, uma chave por empresa (Configurações › Integrações › Chave API; limite de 5 chaves; segredo exibido uma vez). 52 rotas, entre elas: /v2/atendimentos(/{id}), /v2/estoque-identificado, /v2/estoque-nao-identificado, /v2/estoque-items, /v2/estoque-movimentos, /v2/produtos (preços de venda), /v2/clientes, /v2/usuarios (equipe), /v2/lojas, /v2/metas, /v2/resultado-por-produto, /v2/contas-a-receber, /v2/contas-a-pagar, /v2/caixas, /v2/ordens-servico, /v2/taxas-cartao, /v2/tabela-troca, /v2/chave (uso do limite por minuto).
+- Também há o conector MCP somente leitura (lojas: DEPÓSITO (CD), FLASHOP JEQUIÉ-BA, FLASHOP ALVES PEREIRA, FLASHOP IPIAÚ-BA). Não há tela de API/token nas Configurações da loja; a forma de o servidor do Flash Connect ler o Tenfront ainda precisa ser confirmada com o Tenfront.
 
 ## Venda expressa (NÃO usar: não vincula cliente)
 URL: `https://app.tenfront.com/atendimento?expressa=true` (abre um modal único; atalhos F2 buscar produto, F9 confirmar, Esc fechar).
@@ -35,7 +36,13 @@ URL: `https://app.tenfront.com/atendimento?novo=true`. Assistente em 4 passos. A
 2. **Venda**
    - Consultar por código: Sim/Não. Identificação: IMEI, Número de série, Código interno.
    - IMEI* (15 ou 16 dígitos) → Produto é preenchido sozinho; Estoque fiscal, Cor, Valor de varejo, Desconto (R$ ou %), Acréscimo; botões "Fazer checklist" e "Adicionar". Lista "Produtos adicionados" à direita.
-3. **Brinde** e 4. **Pagamento**: ainda não mapeados (precisa de um produto real no carrinho).
+   - Acessório sem IMEI: "Consultar por código" = Não → campo "Produto (nome ou SKU)" com busca → escolher → Adicionar (ex.: BLINDAGEM - BRILHANTE FRONTAL, R$ 127,00).
+3. **Brinde** (opcional): Produto brinde (nome ou SKU), Marca, Grupo, Valor, Desconto, Quantidade, Adicionar. Pode seguir com "Próximo" sem brinde.
+4. **Pagamento**
+   - Adicionar pagamento: Forma (Dinheiro, Cartão, Pix, TED) + Valor + Adicionar. Cartão abre: Máquina, Bandeira, Parcelas, Data de recebimento, Valor com taxa, Autorização (NSU).
+   - Desconto (R$ ou %), Termos de garantia (busca), Observações para o cliente (sai na nota) e Observações internas.
+   - Resumo: Compra, Troca, Frete, totais por forma, Descontos, Saldo. Aviso "Saldo não fechou — diferença R$ X" até fechar.
+   - Botão final **"Gerar nota"** = grava a venda e emite a nota. Ação irreversível: só o robô, uma vez, com idempotência.
 
 Cancelar: o botão Cancelar do assistente não respondeu no teste; o rascunho fica na tela ao voltar para `?novo=true`.
 
