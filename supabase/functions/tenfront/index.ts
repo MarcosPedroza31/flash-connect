@@ -12,6 +12,7 @@ import { cors, json } from '../_shared/cors.ts'
 
 const BASE = 'https://api.tenfront.com'
 const TZ = 'America/Sao_Paulo'
+const NOMES: Record<string, string> = { JEQ: 'Jequié', ALV: 'Alves Pereira', IPI: 'Ipiaú', CD: 'Depósito (CD)' }
 
 type Pessoa = { id: string; nome: string } | null
 type Linha = { produto_nome?: string | null; quantidade?: number | null; valor_venda_cents?: number | null }
@@ -19,6 +20,7 @@ type Atendimento = {
   id: string
   sequencia: number | null
   status: string | null
+  modo?: string | null
   loja_id: string
   valor_total_cents: number
   data_venda: string | null
@@ -66,7 +68,9 @@ async function loadStore(k: { name: string; token: string }, from: string, to: s
 
   const lojas = await get(k.token, '/v2/lojas')
   const l = lojas?.data?.[0]
-  const loja = { id: l?.id ?? k.name, nome: l?.nome_fantasia || l?.nome || k.name }
+  // Nome pelo sufixo do segredo: no Tenfront duas lojas têm o mesmo nome fantasia.
+  const suf = k.name.replace(/^TENFRONT_KEY_?/i, '').toUpperCase()
+  const loja = { id: l?.id ?? k.name, nome: NOMES[suf] ?? (l?.nome_fantasia || l?.nome || k.name) }
   const vendas: Atendimento[] = []
   let cursor: string | null = null
   for (let page = 0; page < 25; page++) {
@@ -117,6 +121,8 @@ Deno.serve(async (req) => {
   type Row = { loja: string; a: Atendimento }
   const rows: Row[] = []
   for (const s of lojas) for (const a of s.vendas) {
+    // Como no relatório de vendas do Tenfront: só atendimentos de venda (venda_apenas e upgrade).
+    if (a.modo && a.modo !== 'venda_apenas' && a.modo !== 'upgrade') continue
     if (seen.has(a.id) || a.excluido_em || a.cancelado_em || a.status === 'cancelado' || !a.data_venda) continue
     if (sellerRef && a.vendedor?.id !== sellerRef) continue
     seen.add(a.id); rows.push({ loja: s.loja.nome, a })
