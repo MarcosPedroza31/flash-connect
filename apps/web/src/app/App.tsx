@@ -13,11 +13,15 @@ import { Auditoria, Notificacoes } from '@/pages/Simple'
 import { ModulePage } from '@/pages/ModulePage'
 import { Estoque } from '@/pages/Estoque'
 import { Metas } from '@/pages/Metas'
+import { Comissoes } from '@/pages/Comissoes'
+import { Simulador } from '@/pages/Simulador'
 
 const BUILT: Record<string, () => React.ReactElement> = {
   dashboard: () => <Dashboard />,
   estoque: () => <Estoque />,
   metas: () => <Metas />,
+  comissoes: () => <Comissoes />,
+  simulador: () => <Simulador />,
   integracoes: () => <Integracoes />,
   automacao: () => <Automacao />,
   notificacoes: () => <Notificacoes />,

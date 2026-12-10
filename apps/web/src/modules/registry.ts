@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, ShoppingBag, Search, ClipboardCheck, ScanLine, Camera, MessagesSquare, Wallet, Target,
   Percent, Trophy, Users, Sparkles, Cpu, FileBarChart, Bell, ShieldCheck, Plug, HandCoins, Truck, PackagePlus,
-  ShoppingCart, type LucideIcon,
+  ShoppingCart, Calculator, type LucideIcon,
 } from 'lucide-react'
 import type { Permission } from '@/lib/permissions'
 
@@ -30,6 +30,7 @@ export type ModuleDef = {
 export const MODULES: ModuleDef[] = [
   { n: 1, id: 'dashboard', name: 'Dashboard', path: '/', icon: LayoutDashboard, category: 'Visão geral', permission: 'dashboard.vendedor', phase: 1, flag: 'dashboard', summary: 'Indicadores conforme o seu perfil.', mobile: true, short: 'Início' },
   { n: 2, id: 'vendas', name: 'Central de vendas', path: '/vendas', icon: ShoppingBag, category: 'Vendas', permission: 'vendas.registrar', phase: 2, flag: 'vendas', summary: 'Registrar vendas pelo celular; o Mac Mini lança no Tenfront.', mobile: true, short: 'Vendas' },
+  { n: 23, id: 'simulador', name: 'Simulador', path: '/simulador', icon: Calculator, category: 'Vendas', permission: 'vendas.registrar', phase: 2, flag: 'simulador', summary: 'Troca, venda, pagamento e quanto o vendedor ganha.' },
   { n: 3, id: 'estoque', name: 'Estoque e preços', path: '/estoque', icon: Search, category: 'Estoque', permission: 'estoque.consultar', phase: 2, flag: 'estoque', summary: 'Busca por nome, código, IMEI, serial ou foto.', mobile: true },
   { n: 4, id: 'conferencia', name: 'Conferência de estoque', path: '/conferencia', icon: ClipboardCheck, category: 'Estoque', permission: 'estoque.conferir', phase: 2, flag: 'conferencia', summary: 'Conferência digital por loja, categoria ou completa.' },
   { n: 5, id: 'scanner', name: 'Scanner', path: '/scanner', icon: ScanLine, category: 'Estoque', permission: 'scanner.usar', phase: 2, flag: 'scanner', summary: 'Códigos de barras, QR, IMEI e serial pela câmera.', mobile: true },
