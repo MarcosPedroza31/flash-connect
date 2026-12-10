@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AlertTriangle, ArrowRight, Database, ScanLine, ShoppingBag } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Database, RefreshCw, ScanLine, ShoppingBag } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
-import { formatBRL, formatDateTime, formatNumber, formatPercent } from '@/lib/format'
+import { formatBRL, formatDateTime, formatNumber, formatPercent, formatTime } from '@/lib/format'
+import { cents, useVendasTenfront, type VendasTenfront } from '@/lib/tenfront'
 import { demoAlerts, demoByStore, demoExecutive, demoSalesByDay, demoSeller, DEMO_UPDATED_AT } from '@/lib/demo-data'
 import { Alert, Badge, Button, Card, CardHeader, DemoBadge, EmptyState, PageHeader, Skeleton, Stat } from '@/components/ui'
 import { cn } from '@/lib/utils'
@@ -68,7 +69,7 @@ export function ExecutiveDashboard() {
           </div>
         }
       />
-      {!demo ? <NotConnected /> : (
+      {!demo ? <ExecutiveReal period={period} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label={`Faturamento · ${period.toLowerCase()}`} value={formatBRL(fat)} trend={{ value: '8,2% vs. anterior', up: true }} />
@@ -148,8 +149,155 @@ export function ExecutiveDashboard() {
           </div>
         </>
       )}
-      <SourceLine demo={demo} />
+      {demo && <SourceLine demo />}
     </>
+  )
+}
+
+type Ok = Extract<VendasTenfront, { ok: true }>
+
+function RealState({ data, loading, reload, children }: { data: VendasTenfront | null; loading: boolean; reload: () => void; children: (d: Ok) => React.ReactNode }) {
+  if (!data) return <DashboardSkeleton />
+  if (!data.ok) {
+    if (data.code === 'sem_chave') return <NotConnected />
+    return <Alert tone="warning" title={data.message}><Button variant="secondary" className="mt-2" onClick={reload} disabled={loading}>Tentar de novo</Button></Alert>
+  }
+  return (
+    <>
+      {data.erros.length > 0 && <div className="mb-3"><Alert tone="warning" title="Algumas lojas não responderam; os totais abaixo estão incompletos.">{data.erros.join(' · ')}</Alert></div>}
+      {children(data)}
+      <p className="mt-6 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+        <Database className="size-3.5" aria-hidden />
+        Origem: Tenfront (API oficial, atendimentos concluídos) · {data.lojas_lidas.join(', ')} · lido às {formatTime(data.atualizado_em)}
+        <button onClick={reload} disabled={loading} className="ml-1 inline-flex items-center gap-1 font-semibold text-primary disabled:opacity-50">
+          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden /> Atualizar
+        </button>
+      </p>
+    </>
+  )
+}
+
+const shortDay = (iso: string) => iso.slice(8, 10)
+
+function ExecutiveReal({ period }: { period: (typeof PERIODS)[number] }) {
+  const { data, loading, reload } = useVendasTenfront(true)
+  return (
+    <RealState data={data} loading={loading} reload={reload}>
+      {(d) => {
+        const p = period === 'Hoje' ? d.hoje : period === 'Semana' ? d.semana : d.mes
+        const margem = p.total_cents > 0 && p.lucro_cents != null ? p.lucro_cents / p.total_cents : null
+        const byDay = d.por_dia.map((x) => ({ dia: shortDay(x.dia), valor: cents(x.total_cents) }))
+        const byStore = d.por_loja.map((x) => ({ loja: x.nome.replace(/^FLASHOP\s*/i, ''), valor: cents(x.total_cents) }))
+        return (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat label={`Vendido · ${period.toLowerCase()}`} value={formatBRL(cents(p.total_cents))} hint="valor total dos atendimentos" />
+              <Stat label="Vendas" value={formatNumber(p.vendas)} hint="atendimentos concluídos" />
+              <Stat label="Ticket médio" value={formatBRL(cents(p.ticket_medio_cents))} />
+              <Stat label="Margem (lucro Tenfront)" value={margem == null ? '—' : formatPercent(margem)} hint={p.lucro_cents != null ? formatBRL(cents(p.lucro_cents)) : undefined} />
+            </div>
+            <div className="mt-3 grid gap-3 lg:grid-cols-3">
+              <Card className="lg:col-span-2">
+                <CardHeader title="Vendido por dia" subtitle="Mês atual" />
+                <div className="h-64 px-2 pb-4 pt-2">
+                  <ResponsiveContainer>
+                    <AreaChart data={byDay} margin={{ left: 8, right: 16, top: 8 }}>
+                      <defs>
+                        <linearGradient id="fcAreaReal" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--fc-primary)" stopOpacity={0.28} />
+                          <stop offset="100%" stopColor="var(--fc-primary)" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} stroke="var(--fc-border)" />
+                      <XAxis dataKey="dia" tickLine={false} axisLine={false} tick={{ fill: 'var(--fc-muted)', fontSize: 12 }} />
+                      <YAxis tickLine={false} axisLine={false} width={56} tick={{ fill: 'var(--fc-muted)', fontSize: 12 }} tickFormatter={(v) => `${Math.round(v / 1000)} mil`} />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Area type="monotone" dataKey="valor" stroke="var(--fc-primary)" strokeWidth={2.5} fill="url(#fcAreaReal)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+              <Card>
+                <CardHeader title="Por loja" subtitle="Mês atual" />
+                <div className="h-64 px-2 pb-4 pt-2">
+                  {byStore.length === 0 ? <EmptyState title="Sem vendas no mês" /> : (
+                    <ResponsiveContainer>
+                      <BarChart data={byStore} layout="vertical" margin={{ left: 8, right: 24 }}>
+                        <XAxis type="number" hide />
+                        <YAxis type="category" dataKey="loja" tickLine={false} axisLine={false} width={96} tick={{ fill: 'var(--fc-text)', fontSize: 12 }} />
+                        <Tooltip content={<ChartTooltip />} cursor={{ fill: 'transparent' }} />
+                        <Bar dataKey="valor" fill="var(--fc-primary)" radius={[0, 8, 8, 0]} barSize={22} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </Card>
+            </div>
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+              <Card>
+                <CardHeader title="Vendedores" subtitle="Mês atual" />
+                <ul className="divide-y divide-line px-5 pb-2">
+                  {d.por_vendedor.length === 0 && <li className="py-3 text-sm text-muted">Sem vendas no mês.</li>}
+                  {d.por_vendedor.map((v, i) => (
+                    <li key={v.nome} className="flex items-center justify-between gap-3 py-3">
+                      <span className="min-w-0 truncate"><span className="tabular mr-2 text-muted">{i + 1}º</span>{v.nome}</span>
+                      <span className="tabular text-right font-semibold">{formatBRL(cents(v.total_cents))}<span className="ml-2 text-xs font-normal text-muted">{v.vendas} vendas</span></span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+              <Card>
+                <CardHeader title="Vendas de hoje" />
+                <ul className="divide-y divide-line px-5 pb-2">
+                  {d.ultimas.length === 0 && <li className="py-3 text-sm text-muted">Nenhuma venda concluída hoje até agora.</li>}
+                  {d.ultimas.map((v) => (
+                    <li key={v.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{v.produtos || `Atendimento ${v.sequencia ?? ''}`}</p>
+                        <p className="tabular truncate text-sm text-muted">{formatTime(v.criado_em)} · {v.vendedor ?? 'sem vendedor'} · {v.loja}</p>
+                      </div>
+                      <span className="tabular font-semibold">{formatBRL(cents(v.total_cents))}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </div>
+          </>
+        )
+      }}
+    </RealState>
+  )
+}
+
+function SellerReal() {
+  const { data, loading, reload } = useVendasTenfront(true)
+  return (
+    <RealState data={data} loading={loading} reload={reload}>
+      {(d) => (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 sm:col-span-1"><Stat label="Vendido no mês" value={formatBRL(cents(d.mes.total_cents))} hint={`${d.mes.vendas} vendas`} /></div>
+            <Stat label="Na semana" value={formatBRL(cents(d.semana.total_cents))} hint={`${d.semana.vendas} vendas`} />
+            <Stat label="Hoje" value={formatBRL(cents(d.hoje.total_cents))} hint={`${d.hoje.vendas} vendas`} />
+          </div>
+          <Card className="mt-3">
+            <CardHeader title="Suas vendas de hoje" />
+            <ul className="divide-y divide-line px-5 pb-2 pt-2">
+              {d.ultimas.length === 0 && <li className="py-3 text-sm text-muted">Nenhuma venda concluída hoje até agora.</li>}
+              {d.ultimas.map((v) => (
+                <li key={v.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{v.produtos || `Atendimento ${v.sequencia ?? ''}`}</p>
+                    <p className="tabular text-sm text-muted">{formatTime(v.criado_em)} · {formatBRL(cents(v.total_cents))}</p>
+                  </div>
+                  <Badge tone="success">Concluída no Tenfront</Badge>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </>
+      )}
+    </RealState>
   )
 }
 
@@ -175,7 +323,7 @@ export function SellerDashboard() {
           <ScanLine className="size-6 text-primary" aria-hidden /><span className="text-[17px] font-semibold">Scanner</span>
         </Link>
       </div>
-      {!demo ? <div className="mt-3"><NotConnected /></div> : (
+      {!demo ? <div className="mt-3"><SellerReal /></div> : (
         <>
           <Card className="mt-3 p-5">
             <div className="flex items-end justify-between">
@@ -210,7 +358,7 @@ export function SellerDashboard() {
           <Alert tone="info" title="Venda só conta como concluída depois da confirmação do Tenfront." />
         </>
       )}
-      <SourceLine demo={demo} />
+      {demo && <SourceLine demo />}
     </>
   )
 }
