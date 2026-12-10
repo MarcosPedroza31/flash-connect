@@ -17,7 +17,7 @@ type Rule = {
 }
 type FeeTable = { id: string; name: string; active: boolean }
 type Fee = { table_id: string; installments: number; bank_rate: number; client_rate: number; max_discount: number | null }
-type Trade = { id?: string; brand: string; model: string; storage: string; min_value: number; max_value: number; active: boolean }
+type Trade = { id?: string; brand: string; model: string; storage: string; min_value: number; max_value: number; active: boolean; damages?: Record<string, number> }
 type Damage = { id?: string; name: string; kind: 'fixo' | 'pct'; value: number; active: boolean }
 
 const num = (s: string) => Number(String(s).replace(/\./g, '').replace(',', '.')) || 0
@@ -186,7 +186,7 @@ function TradeCard({ trades, can, reload }: { trades: Trade[]; can: boolean; rel
           <ul className="divide-y divide-line text-sm">
             {list.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="min-w-0 truncate">{t.brand} {t.model} {t.storage}</span>
+                <span className="min-w-0 truncate">{t.brand} {t.model} {t.storage}{t.damages && Object.keys(t.damages).length > 0 && <span className="text-muted"> · {Object.keys(t.damages).length} avarias</span>}</span>
                 <span className="tabular flex items-center gap-2">{formatBRL(t.min_value)} a {formatBRL(t.max_value)}
                   {can && <button aria-label="Remover" onClick={() => remove(t.id)} className="p-1 text-muted"><Trash2 className="size-4" /></button>}
                 </span>
@@ -216,7 +216,7 @@ function DamagesCard({ damages, can, reload }: { damages: Damage[]; can: boolean
   }
   return (
     <Card>
-      <CardHeader title="Avarias" subtitle="Descontadas da oferta de troca (valor fixo ou % do valor do aparelho)" />
+      <CardHeader title="Avarias" subtitle="O valor de cada avaria por modelo vem da tabela de troca; o valor aqui é o padrão para modelos sem valor próprio" />
       <div className="grid gap-3 p-5 pt-2">
         {can && (
           <div className="grid gap-2 sm:grid-cols-4">

@@ -13,7 +13,7 @@ type Store = { id: string; code: string; name: string }
 type Rule = { store_id: string; venda_celular_pct: number; compra_usado_pct: number; venda_acessorio_pct: number; desconto_max_vista_pct: number; bonus_salvo_vista_pct: number; bonus_salvo_cartao_pct: number }
 type FeeTable = { id: string; name: string }
 type Fee = { table_id: string; installments: number; bank_rate: number; client_rate: number; max_discount: number | null }
-type Trade = { id: string; brand: string; model: string; storage: string; min_value: number; max_value: number }
+type Trade = { id: string; brand: string; model: string; storage: string; min_value: number; max_value: number; damages: Record<string, number> }
 type Damage = { id: string; name: string; kind: 'fixo' | 'pct'; value: number }
 type Pay = { id: number; tipo: 'vista' | 'cartao'; valor: string; tabela: string; parcelas: number; desconto: string }
 type Item = { nome: string; valor: string }
@@ -56,7 +56,7 @@ export function Simulador() {
       supabase.from('commission_rules').select('*'),
       supabase.from('card_fee_tables').select('id, name').eq('active', true).order('name'),
       supabase.from('card_fees').select('*'),
-      supabase.from('trade_in_prices').select('id, brand, model, storage, min_value, max_value').eq('active', true).order('brand').order('model'),
+      supabase.from('trade_in_prices').select('id, brand, model, storage, min_value, max_value, damages').eq('active', true).order('brand').order('model'),
       supabase.from('trade_in_damages').select('id, name, kind, value').eq('active', true).order('name'),
     ])
     const stores = (s.data ?? []) as Store[]
@@ -79,7 +79,12 @@ export function Simulador() {
   // Troca: avarias descontam do mínimo e do máximo.
   const troca = useMemo(() => {
     if (!trade || !d) return null
-    const desc = (base: number) => d.damages.filter((x) => avarias.includes(x.id)).reduce((t, x) => t + (x.kind === 'fixo' ? x.value : (base * x.value) / 100), 0)
+    // Valor da avaria neste modelo (tabela de troca); sem valor no modelo, usa o padrão da avaria.
+    const desc = (base: number) => d.damages.filter((x) => avarias.includes(x.id)).reduce((t, x) => {
+      const doModelo = trade.damages?.[x.name]
+      if (doModelo != null) return t + Number(doModelo)
+      return t + (x.kind === 'fixo' ? x.value : (base * x.value) / 100)
+    }, 0)
     const min = Math.max(0, round2(trade.min_value - desc(trade.min_value)))
     const max = Math.max(min, round2(trade.max_value - desc(trade.max_value)))
     const ofertado = oferta.trim() === '' ? min : num(oferta)
@@ -176,9 +181,9 @@ export function Simulador() {
                     <>
                       {d.damages.length > 0 && (
                         <div className="flex flex-wrap gap-2">
-                          {d.damages.map((x) => (
+                          {d.damages.filter((x) => trade.damages?.[x.name] != null || x.value > 0).map((x) => (
                             <button key={x.id} onClick={() => setAvarias(avarias.includes(x.id) ? avarias.filter((a) => a !== x.id) : [...avarias, x.id])}
-                              className={cn('h-8 rounded-full px-3 text-xs font-semibold', avarias.includes(x.id) ? 'bg-danger/15 text-danger' : 'bg-ink/6 text-muted')}>{x.name}</button>
+                              className={cn('h-8 rounded-full px-3 text-xs font-semibold', avarias.includes(x.id) ? 'bg-danger/15 text-danger' : 'bg-ink/6 text-muted')}>{x.name}{trade.damages?.[x.name] != null ? ` −${formatBRL(Number(trade.damages[x.name]))}` : ''}</button>
                           ))}
                         </div>
                       )}
