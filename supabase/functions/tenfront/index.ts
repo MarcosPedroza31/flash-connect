@@ -5,7 +5,8 @@
 // /v2/estoque-identificado e /v2/estoque-nao-identificado.
 //
 // Corpo: { acao: 'vendas' } (padrão), { acao: 'estoque', busca: '<nome, SKU ou IMEI>' }
-// ou { acao: 'metas' } (realizado do mês por loja, vendedor e categoria).
+// { acao: 'metas' } (realizado do mês por loja, vendedor e categoria)
+// ou { acao: 'trocas' } (aparelhos recebidos no mês, valor pago e avarias registradas).
 //
 // Permissões (aplicadas aqui, não só na tela):
 // - dashboard.executivo ou vendas.ver_todas: todas as lojas e vendedores.
@@ -33,6 +34,8 @@ type Atendimento = {
   excluido_em?: string | null
   vendedor?: Pessoa
   produtos?: Linha[]
+  // deno-lint-ignore no-explicit-any
+  trocas?: any[]
   totais?: { lucro_cents?: number; custo_total_cents?: number } | null
 }
 
@@ -196,6 +199,33 @@ Deno.serve(async (req) => {
   const results = await Promise.allSettled(ks.map((k) => loadStore(k, from, hoje)))
   const erros = results.flatMap((r, i) => (r.status === 'rejected' ? [`${ks[i].name}: ${(r.reason as Error).message}`] : []))
   const lojas = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+
+  if (body?.acao === 'trocas') {
+    // Toda linha de troca do mês (venda com troca e compras da loja), com o valor
+    // pago (proposta_cents) e as avarias registradas no aparelho.
+    const out = []
+    const vistos = new Set<string>()
+    for (const s of lojas) for (const a of s.vendas) {
+      if (vistos.has(a.id) || a.excluido_em || a.cancelado_em || a.status === 'cancelado' || !a.data_venda || a.data_venda < inicioMes) continue
+      if (sellerRef && a.vendedor?.id !== sellerRef) continue
+      vistos.add(a.id)
+      for (const t of a.trocas ?? []) {
+        out.push({
+          id: t.id ?? `${a.id}-${out.length}`,
+          loja: s.loja.nome, codigo: s.loja.codigo,
+          atendimento: a.sequencia, data: a.data_venda, modo: a.modo ?? null,
+          vendedor: a.vendedor?.nome ?? null,
+          produto: t.produto_nome ?? t.descricao ?? 'Aparelho', memoria: t.memoria ?? null, cor: t.cor ?? null,
+          categoria: t.categoria ?? null, imei: t.imei_serial ?? t.numero_serie ?? null, bateria_pct: t.bateria_pct ?? null,
+          pago_cents: t.proposta_cents ?? (t.preco_unitario_cents != null ? t.preco_unitario_cents * (t.quantidade ?? 1) : null),
+          // deno-lint-ignore no-explicit-any
+          avarias: (t.avarias ?? []).map((v: any) => ({ nome: v.nome ?? '', valor_desconto_cents: v.valor_desconto_cents ?? null })),
+        })
+      }
+    }
+    out.sort((x, y) => (y.data ?? '').localeCompare(x.data ?? '') || (y.atendimento ?? 0) - (x.atendimento ?? 0))
+    return json({ ok: true, escopo: verTudo ? 'todas' : 'proprias', atualizado_em: new Date().toISOString(), mes: inicioMes, hoje, erros, trocas: out })
+  }
 
   const seen = new Set<string>()
   type Row = { loja: string; codigo: string; a: Atendimento }
