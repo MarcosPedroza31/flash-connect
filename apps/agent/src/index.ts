@@ -4,9 +4,9 @@
 // - O token fica no Keychain do macOS (lido via `security`), nunca em arquivo.
 // - Só executa os tipos de tarefa registrados em ./jobs. Nada de comandos arbitrários.
 import { execFileSync } from 'node:child_process'
-import { EXECUTORS } from './jobs/index.ts'
+import { executors } from './jobs/index.ts'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 const GATEWAY = process.env.FC_GATEWAY_URL // ex.: https://<projeto>.supabase.co/functions/v1/agent-gateway
 const POLL_MS = Number(process.env.FC_POLL_MS ?? 5000)
 const HEARTBEAT_MS = 30_000
@@ -30,6 +30,7 @@ const log = (msg: string, extra?: unknown) => console.log(JSON.stringify({ t: ne
 
 if (!GATEWAY) { console.error('Defina FC_GATEWAY_URL'); process.exit(1) }
 const TOKEN = readToken()
+const EXECUTORS = executors(call)
 let paused = false
 
 async function heartbeat() {

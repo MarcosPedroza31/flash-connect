@@ -6,6 +6,7 @@
 //
 // Corpo: { acao: 'vendas' } (padrão), { acao: 'estoque', busca: '<nome, SKU ou IMEI>' }
 // { acao: 'metas' } (realizado do mês por loja, vendedor e categoria)
+// { acao: 'vendedores' } (nomes de vendedor por loja, das vendas do mês)
 // ou { acao: 'trocas' } (aparelhos recebidos no mês, valor pago e avarias registradas).
 //
 // Permissões (aplicadas aqui, não só na tela):
@@ -92,11 +93,12 @@ async function estoque(busca: string, verCusto: boolean) {
   const ks = keys()
   const results = await Promise.allSettled(ks.map(async (k) => {
     const loja = lojaNome(k.name)
+    const codigo = lojaCodigo(k.name)
     const ident = await get(k.token, '/v2/estoque-identificado', porImei ? { imei: digits, limit: '50' } : { produto: q, limit: '100' })
     // deno-lint-ignore no-explicit-any
     const unidades = (ident.data ?? []).filter((u: any) => !u.excluido_em).map((u: any) => ({
       tipo: 'unidade' as const,
-      loja,
+      loja, codigo,
       local: u.local ?? null,
       vendavel: u.local_vendavel ?? null,
       produto: u.produto_nome ?? u.descricao ?? 'Produto',
@@ -117,7 +119,7 @@ async function estoque(busca: string, verCusto: boolean) {
       const ni = await get(k.token, '/v2/estoque-nao-identificado', { produto: q, limit: '100' })
       // deno-lint-ignore no-explicit-any
       saldos = (ni.data ?? []).filter((x: any) => (x.saldo ?? 0) > 0).map((x: any) => ({
-        tipo: 'saldo' as const, loja, local: null, vendavel: null,
+        tipo: 'saldo' as const, loja, codigo, local: null, vendavel: null,
         produto: x.produto_nome ?? x.descricao ?? 'Produto', sku: x.sku ?? null, memoria: x.memoria ?? null, cor: null,
         imei: null, numero_serie: null, bateria_pct: null, situacao: null,
         preco_varejo_cents: x.preco_varejo_cents ?? null, preco_atacado_cents: x.preco_atacado_cents ?? null,
@@ -199,6 +201,17 @@ Deno.serve(async (req) => {
   const results = await Promise.allSettled(ks.map((k) => loadStore(k, from, hoje)))
   const erros = results.flatMap((r, i) => (r.status === 'rejected' ? [`${ks[i].name}: ${(r.reason as Error).message}`] : []))
   const lojas = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+
+  if (body?.acao === 'vendedores') {
+    // Vendedores como aparecem no Tenfront, tirados das vendas do mês de cada loja.
+    const porLoja: Record<string, string[]> = {}
+    for (const s of lojas) {
+      const nomes = new Set<string>()
+      for (const a of s.vendas) if (a.vendedor?.nome && (!sellerRef || a.vendedor.id === sellerRef)) nomes.add(a.vendedor.nome)
+      porLoja[s.loja.codigo] = [...nomes].sort((x, y) => x.localeCompare(y))
+    }
+    return json({ ok: true, vendedores: porLoja })
+  }
 
   if (body?.acao === 'trocas') {
     // Toda linha de troca do mês (venda com troca e compras da loja), com o valor

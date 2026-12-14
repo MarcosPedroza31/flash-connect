@@ -48,3 +48,13 @@ Cancelar: o botão Cancelar do assistente não respondeu no teste; o rascunho fi
 
 ## Verificação (nunca repetir a escrita sem conferir)
 Depois de confirmar, a venda aparece na lista de atendimentos com sequência `ATE-…`. O agente confere por leitura (lista de atendimentos do dia filtrando vendedor, valor e IMEI) e só então reporta `verificado` com a sequência em `external_ref`. Se a tela travar depois do clique em confirmar, reporta `incerto`.
+
+## Seletores estáveis (data-testid), conferidos em 14/12/2026
+O Tenfront marca os campos com `data-testid`; o robô (`apps/agent/src/jobs/tenfront-venda.ts`) usa só estes.
+
+- **Dados gerais**: `dg-tipo-pesquisa` (Por CPF / CNPJ, Por nome), `dg-cliente-busca` + `dg-buscar-documento`; resultados em `.tf-glass-popover li button` (nome + documento). Depois de escolher, `dg-nome` vem preenchido e aparece "Atualizar cliente" (o robô NÃO clica: grava o cadastro). `dg-vendedor-select`, `dg-atendente-select`, `dg-data-venda`, `dg-tipo-venda`, `dg-como-conheceu`, `dg-intencao-select` (Upgrade / Downgrade / Somente comprar um produto / Somente vender um aparelho), `dg-proximo`.
+- **Troca** (aparece quando a intenção é Upgrade/Downgrade; vira a etapa 2 de 5): `tc-possui-imei`, `tc-categoria` (LACRADO, Novo, Seminovo), `tc-produto-busca`, `tc-cor`, `tc-estoque` (Loja, Manutenção, Reserva…; trocas recentes entram em "Loja"), `tc-imei`, `tc-serie`, `tc-avarias-trigger` + `tc-avaria-option` (Bateria, Botão power, Câmera frontal, Câmeras traseira, Face ID, Flex auricular, Flex botões, Lente de câmera, Marcas de uso (Fraco), NFC, Tela, Vidro traseiro), `tc-minimo-sugerido`, `tc-maximo-sugerido`, `tc-proposta`, `tc-checklist`, `tc-adicionar`, `tc-proximo`. A avaria marcada aqui chega na API (linha de troca), conferido no atendimento 9036.
+- **Venda**: `vd-consultar-codigo` (Sim/Não), `vd-identificacao` (IMEI / Número de série / Código interno), `vd-imei-busca`, `vd-produto-busca` (quando "Não"; resultados em `.tf-glass-popover li button` com nome, preço e SKU), `vd-valor-varejo`, `vd-desconto-valor`, `vd-desconto-modo`, `vd-acrescimo`, `vd-adicionar`, `vd-proximo`.
+- **Brinde**: `bd-proximo`.
+- **Pagamento**: `pg-forma-pagamento` (Dinheiro, Cartão, Pix, TED), `tender-valor`, cartão: `tender-maquina-select` (BOLETO PAYJOY, INFINITY VM CNPJ, PAGBANK, REDE CRÉDITO, REDE DEBITO, REDE PARA APARELHO, STONE VM, SUMUP), `tender-bandeira-select` (Mastercard, Visa, Elo, American Express, Outras), `tender-parcelas` (Débito, 01…24), `tender-valor-com-taxa`, `tender-autorizacao-id`; `pg-adicionar-pagamento`, `pg-desconto-*`, `pg-termo`, `saldo-chip`, **`finalizar` = "Gerar nota"**.
+- Sair da tela com rascunho abre o aviso "Sair do site?" (o robô aceita e descarta; nada foi gravado).

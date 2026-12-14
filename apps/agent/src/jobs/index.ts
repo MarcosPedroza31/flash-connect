@@ -3,11 +3,12 @@
 //  - verify(job): CONFERE no sistema externo se a operação existe (usado após "sucesso" e "incerto")
 //  - writes:      true se a tarefa escreve em sistema externo (erro inesperado vira "incerto")
 //
-// Fase 1: nenhum executor está habilitado. O executor do Tenfront entra na Fase 2,
-// depois de mapear as telas do Tenfront com um usuário de automação autorizado.
+// Executores habilitados: lancar_venda_tenfront (Fase 2). O mapa das telas está
+// em docs/automacao-tenfront.md.
+import { tenfrontVenda } from './tenfront-venda.ts'
 
 export type JobResult = {
-  outcome: 'sucesso' | 'verificado' | 'nao_encontrado' | 'falha' | 'incerto'
+  outcome: 'sucesso' | 'verificado' | 'nao_encontrado' | 'falha' | 'incerto' | 'aguardando'
   summary: string
   external_ref?: string
   log?: unknown
@@ -19,7 +20,11 @@ export type Executor = {
   verify: (job: { id: string; payload: unknown; external_ref?: string | null }) => Promise<JobResult>
 }
 
-export const EXECUTORS: Record<string, Executor> = {
-  // lancar_venda_tenfront: tenfrontSale,      // Fase 2
-  // sincronizar_facilist: facilistSync,       // Fase 3
+export type Gateway = (action: string, body?: Record<string, unknown>) => Promise<any>
+
+export function executors(gateway: Gateway): Record<string, Executor> {
+  return {
+    lancar_venda_tenfront: tenfrontVenda(gateway),
+    // sincronizar_facilist: facilistSync,       // Fase 3
+  }
 }

@@ -1,9 +1,10 @@
 {
   "name": "flash-connect-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Flash Connect Agent: executor de automações no Mac Mini",
   "scripts": { "start": "node --experimental-strip-types src/index.ts" },
+  "dependencies": { "playwright": "^1.57.0" },
   "engines": { "node": ">=22.6" }
 }

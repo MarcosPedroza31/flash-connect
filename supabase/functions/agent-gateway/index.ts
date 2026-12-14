@@ -1,6 +1,7 @@
 // Edge Function: única porta de entrada do Flash Connect Agent (Mac Mini).
 // O agente se autentica com um token próprio (Bearer). Só o hash sha256 fica no banco.
-// Ações permitidas: heartbeat, claim, report. Nada além disso.
+// Ações permitidas: heartbeat, claim, report e verificar_venda (leitura da API do Tenfront
+// com a chave da loja, que fica nos segredos e nunca vai para o agente). Nada além disso.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { json } from '../_shared/cors.ts'
 
@@ -32,9 +33,33 @@ Deno.serve(async (req) => {
       if (error) return json({ error: 'claim' }, 500)
       return json({ job: data && data.id ? data : null })
     }
+    case 'verificar_venda': {
+      // Procura no Tenfront o atendimento lançado pelo robô: mesma loja, criado depois do
+      // pedido, com todos os IMEIs/SKUs vendidos e os IMEIs recebidos na troca.
+      const { data: job } = await admin.from('automation_jobs').select('id, payload, created_at, agent_id, job_type').eq('id', String(body.job_id)).maybeSingle()
+      if (!job || job.agent_id !== agent.id || job.job_type !== 'lancar_venda_tenfront') return json({ error: 'job' }, 404)
+      const d = job.payload as { loja_codigo: string; itens: { imei?: string; sku?: string }[]; trocas: { imei?: string }[] }
+      const key = Deno.env.get(`TENFRONT_KEY_${d.loja_codigo.toUpperCase()}`)
+      if (!key) return json({ error: 'sem_chave' }, 500)
+      const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(job.created_at))
+      const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+      const url = new URL('https://api.tenfront.com/v2/atendimentos')
+      for (const [k, v] of Object.entries({ data_venda_inicial: dia, data_venda_final: hoje, concluida: 'sim', limit: '200' })) url.searchParams.set(k, v)
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } })
+      if (!r.ok) return json({ error: `tenfront ${r.status}` }, 502)
+      // deno-lint-ignore no-explicit-any
+      const lista: any[] = (await r.json()).data ?? []
+      const has = (arr: { imei_serial?: string; sku?: string }[] | undefined, x: { imei?: string; sku?: string }) =>
+        (arr ?? []).some((p) => (x.imei ? p.imei_serial === x.imei : x.sku ? p.sku === x.sku : false))
+      const encontrados = lista
+        .filter((a) => !a.cancelado_em && !a.excluido_em && new Date(a.created_at).getTime() >= new Date(job.created_at).getTime() - 60_000)
+        .filter((a) => d.itens.every((x) => (!x.imei && !x.sku) || has(a.produtos, x)) && (d.trocas ?? []).every((x) => !x.imei || has(a.trocas, x)))
+        .map((a) => ({ id: a.id, sequencia: a.sequencia, valor_total_cents: a.valor_total_cents }))
+      return json({ ok: true, encontrados })
+    }
     case 'report': {
       const outcome = String(body.outcome)
-      if (!['sucesso', 'verificado', 'nao_encontrado', 'falha', 'incerto'].includes(outcome)) return json({ error: 'outcome' }, 400)
+      if (!['sucesso', 'verificado', 'nao_encontrado', 'falha', 'incerto', 'aguardando'].includes(outcome)) return json({ error: 'outcome' }, 400)
       const { data, error } = await admin.rpc('agent_report', {
         p_agent_id: agent.id,
         p_job_id: String(body.job_id),

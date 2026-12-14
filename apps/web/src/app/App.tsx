@@ -16,6 +16,7 @@ import { Metas } from '@/pages/Metas'
 import { Comissoes } from '@/pages/Comissoes'
 import { Simulador } from '@/pages/Simulador'
 import { Trocas } from '@/pages/Trocas'
+import { Vendas } from '@/pages/Vendas'
 
 const BUILT: Record<string, () => React.ReactElement> = {
   dashboard: () => <Dashboard />,
@@ -24,6 +25,7 @@ const BUILT: Record<string, () => React.ReactElement> = {
   comissoes: () => <Comissoes />,
   simulador: () => <Simulador />,
   trocas: () => <Trocas />,
+  vendas: () => <Vendas />,
   integracoes: () => <Integracoes />,
   automacao: () => <Automacao />,
   notificacoes: () => <Notificacoes />,
