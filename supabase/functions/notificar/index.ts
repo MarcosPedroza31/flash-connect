@@ -3,7 +3,7 @@
 // Chamada pelo pg_cron a cada 5 minutos ({ acao: 'tick' } com o cabeçalho
 // x-cron-secret = segredo notificar_cron_secret do Vault). Em cada rodada:
 //  - vendas novas no Tenfront (GET /v2/atendimentos do dia), uma notificação por venda;
-//  - caixas fechados no Tenfront (GET /v2/caixas) e envelopes de fechamento
+//  - caixas fechados no Tenfront (GET /v2/caixas, status fechado) e envelopes de fechamento
 //    lançados no Pedroza Gestão (função de leitura fc_notificacoes);
 //  - às 8h: contas a pagar do dia e vencidas (Pedroza Gestão) e contas a receber
 //    do dia (GET /v2/contas-a-receber do Tenfront);
@@ -216,40 +216,36 @@ async function vendasNovas(dia: string): Promise<{ msgs: Msg[]; erros: string[];
   return { msgs, erros, porLoja }
 }
 
-// Caixas do Tenfront. Campos lidos com cuidado: o fechamento é reconhecido por
-// status fechado/encerrado ou por uma data de fechamento preenchida.
-// deno-lint-ignore no-explicit-any
-function caixaFechado(c: any): string | null {
-  const st = String(c.status ?? c.situacao ?? '').toLowerCase()
-  const quando = c.fechado_em ?? c.data_fechamento ?? c.fechamento_em ?? c.closed_at ?? null
-  if (quando) return String(quando)
-  if (st.includes('fechad') || st.includes('encerrad')) return String(c.updated_at ?? '')
-  return null
-}
-// deno-lint-ignore no-explicit-any
-function caixaValor(c: any): number | null {
-  for (const k of ['valor_fechamento_cents', 'saldo_final_cents', 'saldo_fechamento_cents', 'valor_final_cents', 'total_cents', 'saldo_cents']) if (typeof c[k] === 'number') return c[k]
-  return null
-}
+// Caixas do Tenfront (GET /v2/caixas): um por dia de operação. O fechamento vem em
+// fechado_em / fechado_por / saldo_fechamento_cents e, congelados no fechamento, os
+// recebimentos por forma de pagamento. O caixa de um dia pode ser fechado dias depois,
+// então vale a data do fechamento (últimas 36 horas), não a data de operação.
+const FORMAS: Record<string, string> = { cartao: 'Cartão', dinheiro: 'Dinheiro', pix: 'Pix' }
+const dataBR = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 async function caixasFechados(dia: string): Promise<{ msgs: Msg[]; erros: string[] }> {
   const ks = tenfrontKeys().filter((k) => k.codigo !== 'cd')
   const msgs: Msg[] = []
   const erros: string[] = []
+  const limite = Date.now() - 36 * 3600_000
   for (const k of ks) {
     try {
-      const r = await tf(k.token, '/v2/caixas', { limit: '50' })
+      const r = await tf(k.token, '/v2/caixas', { status: 'fechado', limit: '10' })
       // deno-lint-ignore no-explicit-any
-      const hoje = (r.data ?? []).filter((c: any) => { const f = caixaFechado(c); return f && f.slice(0, 10) === dia })
+      const recentes = (r.data ?? []).filter((c: any) => c.status === 'fechado' && c.fechado_em && Date.parse(c.fechado_em) >= limite)
       const semente = `seed:caixa:${k.codigo}:${dia}`
       const primeira = !(await jaFeito(semente))
       // deno-lint-ignore no-explicit-any
-      const n = await novas(hoje.map((c: any) => `caixa:${c.id}`))
+      const n = await novas(recentes.map((c: any) => `caixa:${c.id}:${c.fechado_em}`))
       if (primeira) { await novas([semente]); continue }
-      for (const c of hoje) {
-        if (!n.has(`caixa:${c.id}`)) continue
-        const v = caixaValor(c)
-        const quem = c.fechado_por?.nome ?? c.usuario_fechamento?.nome ?? c.usuario?.nome ?? c.operador?.nome ?? null
-        msgs.push({ tipo: 'caixa', loja: k.codigo, url: '/', title: `Caixa fechado · ${loja(k.codigo)}`, body: [v != null ? brlCents(v) : null, quem ? `por ${primeiroNome(quem)}` : null, c.nome ?? c.descricao ?? null].filter(Boolean).join(' · ') || 'Fechamento registrado no Tenfront' })
+      for (const c of recentes) {
+        if (!n.has(`caixa:${c.id}:${c.fechado_em}`)) continue
+        // deno-lint-ignore no-explicit-any
+        const formas = (c.recebimentos ?? []).filter((x: any) => x.bruto_cents).map((x: any) => `${FORMAS[x.forma] ?? x.forma} ${brlCents(x.bruto_cents)}`)
+        msgs.push({
+          tipo: 'caixa', loja: k.codigo, url: '/',
+          title: `Caixa fechado · ${loja(k.codigo)}${c.saldo_fechamento_cents != null ? ` · ${brlCents(c.saldo_fechamento_cents)}` : ''}`,
+          body: [c.data_operacional ? `Dia ${dataBR(c.data_operacional)}` : null, c.fechado_por?.nome ? `por ${primeiroNome(c.fechado_por.nome)}` : null, formas.join(' · ') || null, c.observacao_fechamento || null].filter(Boolean).join(' · '),
+        })
       }
     } catch (e) { erros.push(`caixas ${k.codigo}: ${(e as Error).message}`) }
   }
@@ -291,9 +287,19 @@ async function contasDoDia(dia: string, pg: Awaited<ReturnType<typeof pedroza>>)
   const porLoja: { codigo: string; total: number; qtd: number }[] = []
   for (const k of tenfrontKeys()) {
     try {
-      const r = await tf(k.token, '/v2/contas-a-receber', { vencimento_inicial: dia, vencimento_final: dia, status: 'pendente', limit: '200' })
+      // data_inicial/data_final filtram o vencimento (docs da API v2).
       // deno-lint-ignore no-explicit-any
-      const itens = (r.data ?? []).filter((x: any) => String(x.vencimento ?? x.data_vencimento ?? '').slice(0, 10) === dia)
+      const todos: any[] = []
+      let cursor: string | null = null
+      for (let p = 0; p < 10; p++) {
+        const params: Record<string, string> = { data_inicial: dia, data_final: dia, status: 'pendente', limit: '200' }
+        if (cursor) params.cursor = cursor
+        const r = await tf(k.token, '/v2/contas-a-receber', params)
+        todos.push(...(r.data ?? []))
+        if (!r.page_info?.has_next || !r.page_info?.cursor) break
+        cursor = r.page_info.cursor
+      }
+      const itens = todos.filter((x) => String(x.vencimento ?? '').slice(0, 10) === dia && x.status === 'pendente')
       // deno-lint-ignore no-explicit-any
       const total = itens.reduce((t: number, x: any) => t + (x.saldo_cents ?? x.valor_cents ?? 0), 0)
       if (itens.length) porLoja.push({ codigo: k.codigo, total, qtd: itens.length })
@@ -321,12 +327,15 @@ async function tick() {
   const pg = await pedroza(dia).catch((e) => { erros.push(`pedroza: ${(e as Error).message}`); return null })
   msgs.push(...(await envelopes(dia, pg)))
 
-  if (hora >= 8 && (await novas([`contas:${dia}`])).size) {
+  // Resumos só contam como enviados se já houver algum aparelho inscrito.
+  const { count: inscritos } = await admin.from('push_subscriptions').select('id', { count: 'exact', head: true })
+
+  if (inscritos && hora >= 8 && (await novas([`contas:${dia}`])).size) {
     const ct = await contasDoDia(dia, pg)
     msgs.push(...ct.msgs); erros.push(...ct.erros)
   }
 
-  if (hora >= 20 && v && (await novas([`resumo_vendas:${dia}`])).size) {
+  if (inscritos && hora >= 20 && v && (await novas([`resumo_vendas:${dia}`])).size) {
     const lojas = v.porLoja.filter((l) => l.qtd > 0)
     const total = lojas.reduce((t, l) => t + l.total, 0)
     msgs.push({ tipo: 'resumo_vendas', loja: null, url: '/', title: `Vendas de hoje: ${brlCents(total)}`, body: lojas.map((l) => `${loja(l.codigo)} ${brlCents(l.total)} (${l.qtd})`).join(' · ') || 'Nenhuma venda registrada hoje.', tag: `resumo-${dia}` })
@@ -350,8 +359,8 @@ Deno.serve(async (req) => {
       const { dia } = agoraSP()
       const out: Record<string, unknown> = {}
       for (const [nome, path, params] of [
-        ['caixas', '/v2/caixas', { limit: '3' }],
-        ['receber', '/v2/contas-a-receber', { vencimento_inicial: dia, vencimento_final: dia, limit: '2' }],
+        ['caixas', '/v2/caixas', { status: 'fechado', limit: '2' }],
+        ['receber', '/v2/contas-a-receber', { data_inicial: dia, data_final: dia, status: 'pendente', limit: '2' }],
       ] as [string, string, Record<string, string>][]) {
         out[nome] = await tf(k.token, path, params).catch((e) => ({ erro: (e as Error).message }))
       }
