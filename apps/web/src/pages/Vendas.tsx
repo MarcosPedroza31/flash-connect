@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth'
 import { formatBRL, formatDateTime } from '@/lib/format'
 import { Alert, Badge, Button, Card, CardHeader, Input, PageHeader, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/utils'
+import { LeitorCodigo } from '@/components/LeitorCodigo'
 
 // Central de vendas: monta o atendimento (cliente, troca, produtos, pagamento),
 // manda para aprovação e o robô lança no Tenfront pelo Atendimento completo.
@@ -83,11 +84,12 @@ export function Vendas() {
     void loadPedidos()
   }, [profile?.store_name, loadPedidos])
 
-  async function buscar(e?: FormEvent) {
+  async function buscar(e?: FormEvent, termo?: string) {
     e?.preventDefault()
-    if (!supabase || busca.trim().length < 2) return
+    const q = (termo ?? busca).trim()
+    if (!supabase || q.length < 2) return
     setBuscando(true)
-    const { data } = await supabase.functions.invoke('tenfront', { body: { acao: 'estoque', busca: busca.trim() } })
+    const { data } = await supabase.functions.invoke('tenfront', { body: { acao: 'estoque', busca: q } })
     setAchados(data?.ok ? (data.itens as Achado[]) : [])
     setBuscando(false)
   }
@@ -170,6 +172,8 @@ export function Vendas() {
                       <Input id={`tc-${t.key}`} label="Cor (opcional)" value={t.cor} onChange={(e) => set({ cor: e.target.value })} />
                       <Input id={`tv-${t.key}`} label="Valor pago na troca (R$)" inputMode="decimal" value={t.proposta} onChange={(e) => set({ proposta: e.target.value })} />
                     </div>
+                    <LeitorCodigo className="mt-2" onCodigo={(c) => set({ imei: c.replace(/\D/g, '').length === 15 ? c.replace(/\D/g, '') : t.imei })}
+                      onEtiqueta={(e) => set({ produto: t.produto || [e.modelo, e.memoria].filter(Boolean).join(' '), cor: t.cor || e.cor || '' })} />
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {AVARIAS.map((a) => (
                         <button key={a} type="button" onClick={() => set({ avarias: t.avarias.includes(a) ? t.avarias.filter((x) => x !== a) : [...t.avarias, a] })}
@@ -189,6 +193,7 @@ export function Vendas() {
               <div className="flex-1"><Input id="busca" placeholder="Nome, SKU ou IMEI" value={busca} onChange={(e) => setBusca(e.target.value)} autoComplete="off" /></div>
               <Button type="submit" loading={buscando} disabled={busca.trim().length < 2}><Search className="size-4" />Buscar</Button>
             </form>
+            <LeitorCodigo className="px-5 pt-3" onCodigo={(c) => { setBusca(c); void buscar(undefined, c) }} />
             <div className="grid gap-2 p-5 pt-3">
               {buscando && <Skeleton className="h-16" />}
               {!buscando && achados && daLoja.length === 0 && <p className="text-sm text-muted">Nada com preço nesta loja.</p>}

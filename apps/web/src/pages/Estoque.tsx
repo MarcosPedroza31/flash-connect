@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { formatBRL, formatTime } from '@/lib/format'
 import { cents } from '@/lib/tenfront'
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui'
+import { LeitorCodigo } from '@/components/LeitorCodigo'
 
 type Item = {
   tipo: 'unidade' | 'saldo'
@@ -42,16 +43,17 @@ function faixa(vals: number[]) {
   return min === max ? formatBRL(cents(min)) : `${formatBRL(cents(min))} a ${formatBRL(cents(max))}`
 }
 
-export function Estoque() {
+export function Estoque({ scanner = false }: { scanner?: boolean }) {
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState<Resp | null>(null)
 
-  async function buscar(e?: FormEvent) {
+  async function buscar(e?: FormEvent, termo?: string) {
     e?.preventDefault()
-    if (!supabase || q.trim().length < 2) return
+    const t = (termo ?? q).trim()
+    if (!supabase || t.length < 2) return
     setLoading(true)
-    const { data, error } = await supabase.functions.invoke<Resp>('tenfront', { body: { acao: 'estoque', busca: q.trim() } })
+    const { data, error } = await supabase.functions.invoke<Resp>('tenfront', { body: { acao: 'estoque', busca: t } })
     setData(error ? { ok: false, message: 'Não foi possível consultar o Tenfront agora. Tente de novo.' } : data)
     setLoading(false)
   }
@@ -60,7 +62,8 @@ export function Estoque() {
 
   return (
     <>
-      <PageHeader title="Estoque e preços" subtitle="Busque por nome, SKU ou IMEI em todas as lojas" />
+      <PageHeader title={scanner ? 'Scanner' : 'Estoque e preços'} subtitle={scanner ? 'Escaneie o código ou fotografe a caixa: mostra estoque e preço em todas as lojas' : 'Busque por nome, SKU ou IMEI em todas as lojas'} />
+      <LeitorCodigo className="mb-3" onCodigo={(c) => { setQ(c); void buscar(undefined, c) }} />
       <form onSubmit={buscar} className="flex gap-2">
         <div className="flex-1"><Input id="busca" placeholder="Ex.: iPhone 15, película, ou o IMEI" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" inputMode="search" /></div>
         <Button type="submit" loading={loading} disabled={q.trim().length < 2}><Search className="size-4" aria-hidden />Buscar</Button>

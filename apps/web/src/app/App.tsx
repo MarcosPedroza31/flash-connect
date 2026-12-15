@@ -21,6 +21,7 @@ import { Vendas } from '@/pages/Vendas'
 const BUILT: Record<string, () => React.ReactElement> = {
   dashboard: () => <Dashboard />,
   estoque: () => <Estoque />,
+  scanner: () => <Estoque scanner />,
   metas: () => <Metas />,
   comissoes: () => <Comissoes />,
   simulador: () => <Simulador />,
