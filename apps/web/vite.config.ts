@@ -12,8 +12,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      workbox: { clientsClaim: true, skipWaiting: true, cleanupOutdatedCaches: true },
-      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
+      workbox: { clientsClaim: true, skipWaiting: true, cleanupOutdatedCaches: true, importScripts: ['push-sw.js'] },
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'push-sw.js'],
       manifest: {
         name: 'Flash Connect',
         short_name: 'Flash Connect',
