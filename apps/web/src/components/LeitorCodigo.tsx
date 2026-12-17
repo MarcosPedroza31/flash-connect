@@ -33,7 +33,7 @@ async function reduzir(file: File): Promise<{ data: string; media_type: string }
   return { data: url.split(',')[1], media_type: 'image/jpeg' }
 }
 
-export function LeitorCodigo({ onCodigo, onEtiqueta, className }: { onCodigo: (codigo: string) => void; onEtiqueta?: (e: Etiqueta) => void; className?: string }) {
+export function LeitorCodigo({ onCodigo, onEtiqueta, className, continuo }: { onCodigo: (codigo: string) => void; onEtiqueta?: (e: Etiqueta) => void; className?: string; /** Câmera fica aberta lendo um código atrás do outro (entrada de várias unidades). */ continuo?: boolean }) {
   const [camera, setCamera] = useState(false)
   const [lendo, setLendo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -41,6 +41,7 @@ export function LeitorCodigo({ onCodigo, onEtiqueta, className }: { onCodigo: (c
   const video = useRef<HTMLVideoElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const cb = useRef(onCodigo)
+  const ultimo = useRef({ txt: '', em: 0 })
   cb.current = onCodigo
 
   useEffect(() => {
@@ -54,6 +55,14 @@ export function LeitorCodigo({ onCodigo, onEtiqueta, className }: { onCodigo: (c
         const controls = await reader.decodeFromConstraints({ video: { facingMode: 'environment' } }, video.current!, (res) => {
           if (!res || !ativo) return
           const txt = res.getText().trim()
+          if (continuo) {
+            const agora = Date.now()
+            if (txt === ultimo.current.txt && agora - ultimo.current.em < 3000) return
+            ultimo.current = { txt, em: agora }
+            navigator.vibrate?.(60)
+            cb.current(txt)
+            return
+          }
           ativo = false
           controls.stop()
           setCamera(false)
@@ -67,7 +76,7 @@ export function LeitorCodigo({ onCodigo, onEtiqueta, className }: { onCodigo: (c
       }
     })()
     return () => { ativo = false; stop?.() }
-  }, [camera])
+  }, [camera, continuo])
 
   async function foto(f: File | undefined) {
     if (!f || !supabase) return
@@ -79,6 +88,7 @@ export function LeitorCodigo({ onCodigo, onEtiqueta, className }: { onCodigo: (c
       const e = data.etiqueta as Etiqueta
       setEtiqueta(e)
       onEtiqueta?.(e)
+      if (onEtiqueta && continuo) return
       if (e.imeis.length === 1) onCodigo(e.imeis[0])
       else if (!e.imeis.length && e.serial) onCodigo(e.serial)
     } catch (e) {

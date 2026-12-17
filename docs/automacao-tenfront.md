@@ -58,3 +58,14 @@ O Tenfront marca os campos com `data-testid`; o robô (`apps/agent/src/jobs/tenf
 - **Brinde**: `bd-proximo`.
 - **Pagamento**: `pg-forma-pagamento` (Dinheiro, Cartão, Pix, TED), `tender-valor`, cartão: `tender-maquina-select` (BOLETO PAYJOY, INFINITY VM CNPJ, PAGBANK, REDE CRÉDITO, REDE DEBITO, REDE PARA APARELHO, STONE VM, SUMUP), `tender-bandeira-select` (Mastercard, Visa, Elo, American Express, Outras), `tender-parcelas` (Débito, 01…24), `tender-valor-com-taxa`, `tender-autorizacao-id`; `pg-adicionar-pagamento`, `pg-desconto-*`, `pg-termo`, `saldo-chip`, **`finalizar` = "Gerar nota"**.
 - Sair da tela com rascunho abre o aviso "Sair do site?" (o robô aceita e descarta; nada foi gravado).
+
+## Nota de entrada (cadastro de produtos), levantado em 17/12/2026, só leitura
+Menu Fiscal › Nota de entrada (`/configuracoes/fiscal/nota-entrada`). Botão "Nota de entrada" abre: Regularizar entrada, **Entrada manual** (`?novo=true&tab=manual`), **Importar XML** (`?novo=true&tab=xml`), Entrada fiscal de troca, Devolução de Garantia. Nada foi enviado nem salvo no levantamento.
+
+- **Importar XML**: `impxml-upload-input` (aceita .xml). O upload cria um rascunho (`impxml-sem-draft` só aparece sem rascunho). Depois: vincular cada linha do XML a um produto do cadastro (`impxml-vincular-linha-{i}`, com contador e aviso "fora"), produtos (`impxml-prod-linha-{i}`, `impxml-prod-adicionado-row`, selo automático), pagamento (`impxml-ja-entrou-*`: compra, custo, financeiro, pagamento) e resumo (`impxml-resumo-xml`). Os IMEIs não vêm no XML: o Tenfront pede a identificação de cada unidade.
+- **Entrada manual** (4 passos, `entman-stepper`):
+  1. Dados gerais: `entman-data-emissao`, `entman-tipo-fornecedor` (Pessoa física/jurídica), `entman-fornecedor-documento` + `-buscar`, `-nome`, `-ie`/`-ie-isento`, endereço (`-cep`, `-numero`, `-endereco`, `-bairro`, `-estado`, `-cidade`), `entman-dg-proximo`.
+  2. Produtos: `entman-prod-busca`/`-sugestoes`/`-option` (ou `-cadastrar`), `-tipo-produto`, `-categoria`, `-subcategoria`, `-cor`, `-estoque`, `-possui-identificacao`, `-identificacao-tipo`, **`entman-prod-identificacao`** (IMEI 1) e **`entman-prod-imei2`**, com validações `-identificacao-invalido`, `-identificacao-ja-no-estoque`, `-imei2-invalido`; `-quantidade`, `-custo`, `-valor-venda`, `-adicionar`; lista `entman-prod-adicionado-row`; `entman-prod-proximo`.
+  3. Pagamento: `entman-pag-forma`, `-conta`, `-ja-foi-pago`, `-data-pagamento`, `-parcelado`/`-parcelas`, `-desconto`, `-adicionar`, `-proximo`.
+  4. Resumo: `entman-resumo-adicionar-identificacao`, `-regra-fiscal`, observações, `-o-que-sera-gerado`, **`entman-resumo-confirmar`** (grava; ação irreversível, só o robô, uma vez).
+- Falta ver na prática: a tela de produtos do Importar XML com um XML real (como cada unidade recebe o IMEI) e se o rascunho do XML some ao cancelar.
