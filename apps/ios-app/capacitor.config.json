@@ -1,0 +1,22 @@
+{
+  "appId": "com.flashop.flashconnect",
+  "appName": "Flash Connect",
+  "webDir": "www",
+  "server": {
+    "url": "https://flash-connect-zooj.netlify.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#F5F5F7",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#F5F5F7",
+      "showSpinner": false
+    }
+  }
+}
