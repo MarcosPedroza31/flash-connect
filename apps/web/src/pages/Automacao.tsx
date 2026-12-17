@@ -22,6 +22,7 @@ type JobStatus = keyof typeof JOB_STATUS
 
 const JOB_TYPES: Record<string, string> = {
   lancar_venda_tenfront: 'Lançar venda no Tenfront',
+  lancar_entrada_tenfront: 'Lançar entrada de produtos no Tenfront',
   sincronizar_facilist: 'Atualizar distribuição (Facilist)',
 }
 

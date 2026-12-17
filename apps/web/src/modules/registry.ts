@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, ShoppingBag, Search, ClipboardCheck, ScanLine, Camera, MessagesSquare, Wallet, Target,
   Percent, Trophy, Users, Sparkles, Cpu, FileBarChart, Bell, ShieldCheck, Plug, HandCoins, Truck, PackagePlus,
-  ShoppingCart, Calculator, Repeat, type LucideIcon,
+  ShoppingCart, Calculator, Repeat, PackageCheck, type LucideIcon,
 } from 'lucide-react'
 import type { Permission } from '@/lib/permissions'
 
@@ -33,6 +33,7 @@ export const MODULES: ModuleDef[] = [
   { n: 23, id: 'simulador', name: 'Simulador', path: '/simulador', icon: Calculator, category: 'Vendas', permission: 'vendas.registrar', phase: 2, flag: 'simulador', summary: 'Troca, venda, pagamento e quanto o vendedor ganha.' },
   { n: 24, id: 'trocas', name: 'Conferência de trocas', path: '/trocas', icon: Repeat, category: 'Vendas', permission: 'comissoes.ver_proprias', phase: 2, flag: 'trocas', summary: 'Valor pago e avarias de cada troca contra a tabela.' },
   { n: 3, id: 'estoque', name: 'Estoque e preços', path: '/estoque', icon: Search, category: 'Estoque', permission: 'estoque.consultar', phase: 2, flag: 'estoque', summary: 'Busca por nome, código, IMEI, serial ou foto.', mobile: true },
+  { n: 25, id: 'entrada', name: 'Entrada de produtos', path: '/entrada', icon: PackageCheck, category: 'Estoque', permission: 'compras.gerir', phase: 2, flag: 'entrada', summary: 'Nota de compra (XML ou foto) e IMEIs por foto ou bipe; o robô lança no Tenfront.' },
   { n: 4, id: 'conferencia', name: 'Conferência de estoque', path: '/conferencia', icon: ClipboardCheck, category: 'Estoque', permission: 'estoque.conferir', phase: 2, flag: 'conferencia', summary: 'Conferência digital por loja, categoria ou completa.' },
   { n: 5, id: 'scanner', name: 'Scanner', path: '/scanner', icon: ScanLine, category: 'Estoque', permission: 'scanner.usar', phase: 2, flag: 'scanner', summary: 'Códigos de barras, QR, IMEI e serial pela câmera.', mobile: true },
   { n: 6, id: 'reconhecimento', name: 'Reconhecimento por foto', path: '/reconhecimento', icon: Camera, category: 'Inteligência', permission: 'estoque.consultar', phase: 6, flag: 'reconhecimento', summary: 'A IA identifica o produto pela foto e confirma com você.' },
