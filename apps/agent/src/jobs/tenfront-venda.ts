@@ -3,7 +3,9 @@
 //
 // Regras:
 // - Só usa os campos mapeados em docs/automacao-tenfront.md (data-testid do Tenfront).
-// - Qualquer divergência ANTES do "Gerar nota" (loja errada, cliente não achado,
+// - Troca para a loja da venda antes de preencher e confere de novo antes de gravar
+//   (ver tenfront-loja.ts).
+// - Qualquer divergência ANTES do "Gerar nota" (loja não trocou, cliente não achado,
 //   preço diferente, saldo não fecha) => 'falha': nada foi gravado.
 // - Modo "parar" (padrão): preenche tudo e deixa a tela aberta para uma pessoa
 //   conferir e clicar em Gerar nota. O robô nunca clica.
@@ -11,6 +13,7 @@
 // - A confirmação é sempre pela leitura da API (gateway `verificar_venda`).
 // - Login no Tenfront é feito pela pessoa, na janela do agente. O robô não digita senha.
 import type { Executor, Gateway, JobResult } from './index.ts'
+import { conferirLoja, garantirLoja, LojaErro } from './tenfront-loja.ts'
 
 type Item = { imei?: string | null; sku?: string | null; nome: string; valor_cents: number; desconto_cents?: number }
 type Troca = { produto: string; categoria?: string; cor?: string | null; imei?: string | null; estoque?: string; avarias?: string[]; proposta_cents: number }
@@ -21,8 +24,6 @@ type Payload = {
   itens: Item[]; trocas: Troca[]; pagamentos: Pagamento[]; total_cents: number; troca_cents: number
 }
 
-// Nome da loja como aparece no menu do usuário do Tenfront.
-const LOJA_TENFRONT: Record<string, string> = { jeq: 'FLASHOP JEQUIÉ-BA', alv: 'FLASHOP ALVES PEREIRA', ipi: 'FLASHOP IPIAÚ-BA' }
 const URL_NOVO = 'https://app.tenfront.com/atendimento?novo=true'
 const MODO = (process.env.FC_TENFRONT_MODO ?? 'parar') as 'parar' | 'gerar'
 const PERFIL = process.env.FC_TENFRONT_PERFIL ?? `${process.env.HOME}/Library/Application Support/flash-connect/tenfront-chrome`
@@ -83,10 +84,6 @@ async function escolherNaBusca(p: Page, testid: string, termo: string, contem: s
 }
 
 async function dadosGerais(p: Page, d: Payload) {
-  const loja = LOJA_TENFRONT[d.loja_codigo]
-  const cab = await p.locator('header, body').first().innerText()
-  if (!loja || !norm(cab).includes(norm(loja))) throw new Falha(`Loja ativa no Tenfront não é ${loja ?? d.loja_codigo}. Troque a loja no menu do usuário.`)
-
   await tid(p, 'dg-cliente-busca').fill(d.cliente.documento)
   await tid(p, 'dg-buscar-documento').click()
   const res = p.locator('.tf-glass-popover li button')
@@ -183,6 +180,7 @@ export function tenfrontVenda(gateway: Gateway): Executor {
       const p: Page = await c.newPage()
       p.on('dialog', (dl: any) => dl.accept())
       try {
+        await garantirLoja(p, d.loja_codigo)
         await p.goto(URL_NOVO, { waitUntil: 'domcontentloaded' })
         if (/login|entrar/i.test(p.url())) throw new Falha('Tenfront pediu login. Entre na janela do robô e aprove a venda de novo.')
         await tid(p, 'dg-cliente-busca').waitFor({ timeout: 20000 })
@@ -190,9 +188,10 @@ export function tenfrontVenda(gateway: Gateway): Executor {
         if (d.trocas.length) await trocas(p, d)
         await venda(p, d)
         await pagamento(p, d)
+        await conferirLoja(p, d.loja_codigo)
       } catch (e) {
         // Nada foi gravado: o Tenfront só grava no Gerar nota.
-        const msg = e instanceof Falha ? e.message : `Erro ao preencher: ${String(e).slice(0, 200)}`
+        const msg = e instanceof Falha || e instanceof LojaErro ? e.message : `Erro ao preencher: ${String(e).slice(0, 200)}`
         await p.screenshot({ path: `/tmp/fc-${job.id}.png` }).catch(() => {})
         await p.close().catch(() => {})
         return { outcome: 'falha', summary: msg }
