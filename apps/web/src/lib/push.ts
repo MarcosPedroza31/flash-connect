@@ -10,11 +10,14 @@ export const PREFS_PADRAO: PrefsPush = { tipos: ['vendas', 'resumo_vendas', 'cai
 export type EstadoPush =
   | 'sem_suporte'      // navegador sem Push API
   | 'instalar'         // iPhone no Safari: precisa adicionar à Tela de Início
+  | 'app_nativo'       // dentro do app da App Store/TestFlight (push nativo ainda não ligado)
   | 'bloqueado'        // permissão negada nos ajustes
   | 'desativado'
   | 'ativado'
 
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+/** Rodando dentro do app nativo (Capacitor), que carrega este mesmo site. */
+export const isAppNativo = () => (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true
 export const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
 
 function b64ToBytes(b64: string) {
@@ -28,6 +31,7 @@ async function registro() {
 }
 
 export async function estadoAtual(): Promise<{ estado: EstadoPush; sub: PushSubscription | null }> {
+  if (isAppNativo()) return { estado: 'app_nativo', sub: null }
   if (isIOS() && !isStandalone()) return { estado: 'instalar', sub: null }
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { estado: 'sem_suporte', sub: null }
   if (Notification.permission === 'denied') return { estado: 'bloqueado', sub: null }
