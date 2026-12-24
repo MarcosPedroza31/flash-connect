@@ -35,7 +35,7 @@ export function montar(categorias: Categoria[], paginas: Pagina[], contatos: any
   const produtos = new Map<string, Leitura['produtos'][number]>()
   const ofertas = new Map<string, Oferta>()
   for (const p of paginas.flatMap((x) => x.produtos ?? [])) {
-    if (p.divisor) continue
+    // `divisor` só marca onde a planilha do site põe um separador; o produto tem preço normal.
     for (const o of p.precos ?? []) {
       const valor_cents = Math.round(Number(o.valor) * 100)
       const f = forn.get(String(o.fornecedor_id))
