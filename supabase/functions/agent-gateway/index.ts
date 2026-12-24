@@ -1,6 +1,6 @@
 // Edge Function: única porta de entrada do Flash Connect Agent (Mac Mini).
 // O agente se autentica com um token próprio (Bearer). Só o hash sha256 fica no banco.
-// Ações permitidas: heartbeat, claim, report e verificar_venda (leitura da API do Tenfront
+// Ações permitidas: heartbeat, claim, report, gravar_distribuicao (preços do Facilist) e verificar_venda (leitura da API do Tenfront
 // com a chave da loja, que fica nos segredos e nunca vai para o agente). Nada além disso.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { json } from '../_shared/cors.ts'
@@ -56,6 +56,11 @@ Deno.serve(async (req) => {
         .filter((a) => d.itens.every((x) => (!x.imei && !x.sku) || has(a.produtos, x)) && (d.trocas ?? []).every((x) => !x.imei || has(a.trocas, x)))
         .map((a) => ({ id: a.id, sequencia: a.sequencia, valor_total_cents: a.valor_total_cents }))
       return json({ ok: true, encontrados })
+    }
+    case 'gravar_distribuicao': {
+      // Leitura completa do Facilist. O banco confere se a tarefa é deste agente e grava tudo ou nada.
+      const { data, error } = await admin.rpc('agent_gravar_distribuicao', { p_agent_id: agent.id, p_job_id: String(body.job_id), p: body.leitura ?? {} })
+      return error ? json({ error: 'gravar_distribuicao' }, 400) : json({ ok: true, ...data })
     }
     case 'report': {
       const outcome = String(body.outcome)

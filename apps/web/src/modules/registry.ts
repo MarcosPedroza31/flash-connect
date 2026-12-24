@@ -50,7 +50,7 @@ export const MODULES: ModuleDef[] = [
   { n: 17, id: 'auditoria', name: 'Auditoria', path: '/auditoria', icon: ShieldCheck, category: 'Sistema', permission: 'auditoria.ver', phase: 1, flag: 'auditoria', summary: 'Quem fez o quê, quando e com qual resultado.' },
   { n: 18, id: 'integracoes', name: 'Integrações', path: '/integracoes', icon: Plug, category: 'Sistema', permission: 'integracoes.gerir', phase: 1, flag: 'integracoes', summary: 'Conectores, status real e testes.' },
   { n: 19, id: 'cobrancas', name: 'Cobranças', path: '/cobrancas', icon: HandCoins, category: 'Financeiro', permission: 'cobrancas.gerir', phase: 4, flag: 'cobrancas', summary: 'Agenda de recebíveis e inadimplência.' },
-  { n: 20, id: 'distribuicao', name: 'Estoque da distribuição', path: '/distribuicao', icon: Truck, category: 'Compras', permission: 'distribuicao.ver', phase: 3, flag: 'distribuicao', summary: 'Catálogo do Facilist com atualização diária.' },
+  { n: 20, id: 'distribuicao', name: 'Estoque da distribuição', path: '/distribuicao', icon: Truck, category: 'Compras', permission: 'distribuicao.ver', phase: 3, flag: 'distribuicao', summary: 'Preços dos distribuidores lidos do Facilist.' },
   { n: 21, id: 'prevendas', name: 'Pré-vendas', path: '/prevendas', icon: PackagePlus, category: 'Vendas', permission: 'prevendas.registrar', phase: 3, flag: 'prevendas', summary: 'Vendas sob encomenda do orçamento à entrega.' },
   { n: 22, id: 'compras', name: 'Compras', path: '/compras', icon: ShoppingCart, category: 'Compras', permission: 'compras.gerir', phase: 3, flag: 'compras', summary: 'Ordens internas, fornecedores e recebimento.' },
 ]

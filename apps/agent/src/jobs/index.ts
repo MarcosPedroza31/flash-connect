@@ -5,6 +5,7 @@
 //
 // Executores habilitados: lancar_venda_tenfront (Fase 2). O mapa das telas está
 // em docs/automacao-tenfront.md.
+import { facilistSync } from './facilist.ts'
 import { tenfrontVenda } from './tenfront-venda.ts'
 
 export type JobResult = {
@@ -25,6 +26,6 @@ export type Gateway = (action: string, body?: Record<string, unknown>) => Promis
 export function executors(gateway: Gateway): Record<string, Executor> {
   return {
     lancar_venda_tenfront: tenfrontVenda(gateway),
-    // sincronizar_facilist: facilistSync,       // Fase 3
+    sincronizar_facilist: facilistSync(gateway),
   }
 }

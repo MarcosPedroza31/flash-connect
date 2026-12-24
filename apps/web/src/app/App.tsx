@@ -18,6 +18,7 @@ import { Simulador } from '@/pages/Simulador'
 import { Trocas } from '@/pages/Trocas'
 import { Vendas } from '@/pages/Vendas'
 import { Entrada } from '@/pages/Entrada'
+import { Distribuicao } from '@/pages/Distribuicao'
 
 const BUILT: Record<string, () => React.ReactElement> = {
   dashboard: () => <Dashboard />,
@@ -29,6 +30,7 @@ const BUILT: Record<string, () => React.ReactElement> = {
   trocas: () => <Trocas />,
   vendas: () => <Vendas />,
   entrada: () => <Entrada />,
+  distribuicao: () => <Distribuicao />,
   integracoes: () => <Integracoes />,
   automacao: () => <Automacao />,
   notificacoes: () => <Notificacoes />,

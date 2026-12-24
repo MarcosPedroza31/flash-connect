@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "description": "Flash Connect Agent: executor de automações no Mac Mini",
-  "scripts": { "start": "node --experimental-strip-types src/index.ts" },
+  "scripts": {
+    "start": "node --experimental-strip-types src/index.ts",
+    "entrar-facilist": "node --experimental-strip-types src/entrar-facilist.ts"
+  },
   "dependencies": { "playwright": "^1.57.0" },
   "engines": { "node": ">=22.6" }
 }
