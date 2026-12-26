@@ -62,3 +62,24 @@ body {
 @keyframes fc-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 .fc-in { animation: fc-in .22s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .fc-in, .fc-skeleton { animation: none } }
+
+/* Folha do cliente (components/OrcamentoImpresso.tsx): só existe na impressão. */
+.fc-impressao { display: none; }
+@media print {
+  @page { size: A4; margin: 18mm; }
+  html, body { height: auto; background: #fff; }
+  body:has(> .fc-impressao) > *:not(.fc-impressao) { display: none !important; }
+  .fc-impressao { display: block; color: #1D1D1F; font-size: 12pt; line-height: 1.45; }
+  .fc-impressao header { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding-bottom: 14px; border-bottom: 2px solid #FF6900; }
+  .fc-impressao header img { height: 44px; }
+  .fc-impressao header div { text-align: right; font-size: 10pt; }
+  .fc-impressao h1 { margin: 24px 0 2px; font-size: 20pt; font-weight: 700; }
+  .fc-impressao h2 { margin: 20px 0 4px; font-size: 13pt; font-weight: 700; }
+  .fc-impressao table { width: 100%; margin-top: 18px; border-collapse: collapse; }
+  .fc-impressao td { padding: 9px 0; border-bottom: 1px solid #E5E5EA; vertical-align: top; }
+  .fc-impressao td:last-child { padding-left: 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fc-impressao td small { display: block; font-size: 10pt; color: #6E6E73; }
+  .fc-impressao .fc-soma td { font-weight: 600; }
+  .fc-impressao .fc-total { display: flex; justify-content: space-between; margin-top: 22px; padding: 12px 0; border-top: 2px solid #1D1D1F; font-size: 16pt; font-weight: 700; }
+  .fc-impressao footer { margin-top: 24px; font-size: 10pt; color: #6E6E73; }
+}
