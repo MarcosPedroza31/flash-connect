@@ -6,8 +6,8 @@ import { formatBRL } from '@/lib/format'
 import { Alert, Button, Card, CardHeader, Input, PageHeader, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
-// Simulador de troca, venda e pagamento. Só calcula: nada é gravado nem
-// lançado no Tenfront. Regras vêm da tela Comissões e regras.
+// Simulador de troca, venda e pagamento. Nada é lançado no Tenfront. Com nome e
+// telefone, o vendedor manda a simulação ao RAIO CRM, que cria o lead. Regras vêm da tela Comissões e regras.
 
 type Store = { id: string; code: string; name: string }
 type Rule = { store_id: string; venda_celular_pct: number; compra_usado_pct: number; venda_acessorio_pct: number; desconto_max_vista_pct: number; bonus_salvo_vista_pct: number; bonus_salvo_cartao_pct: number }
@@ -48,6 +48,10 @@ export function Simulador() {
   const [buscando, setBuscando] = useState(false)
   // Pagamento
   const [pays, setPays] = useState<Pay[]>([])
+  // Cliente: vira lead no RAIO CRM
+  const [cliente, setCliente] = useState({ nome: '', telefone: '' })
+  const [enviando, setEnviando] = useState(false)
+  const [envio, setEnvio] = useState<{ ok: boolean; texto: string } | null>(null)
 
   const load = useCallback(async () => {
     if (!supabase) return
@@ -141,6 +145,28 @@ export function Simulador() {
     }
     setAchados([...m.values()].slice(0, 30))
     setBuscando(false)
+  }
+
+  // Só o que o cliente viu: produtos, troca e pagamento. Comissão e limites ficam no app.
+  const itens = [aparelho.nome.trim(), ...acessorios.map((a) => a.nome.trim())].filter(Boolean)
+  const resumo = [
+    itens.join(', '),
+    trade && `troca: ${`${trade.brand} ${trade.model} ${trade.storage}`.trim()} por ${formatBRL(valorTroca)}`,
+    ...pagamentos.filter((p) => p.v > 0).map((p) => (p.tipo === 'vista' ? `${formatBRL(p.cliente)} à vista` : `${p.parcelas}x de ${formatBRL(p.parcela ?? p.cliente)} no cartão`)),
+  ].filter(Boolean).join(' · ')
+  const telefoneOk = /^[1-9]\d{9,10}$/.test(cliente.telefone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''))
+
+  async function enviarCrm() {
+    if (!supabase) return
+    setEnviando(true)
+    setEnvio(null)
+    const { data, error } = await supabase.functions.invoke('crm-simulacao', {
+      body: { loja_id: storeId, nome: cliente.nome.trim(), telefone: cliente.telefone, resumo, total_cents: Math.round((valorAparelho + valorAcess) * 100) },
+    })
+    setEnviando(false)
+    if (error || !data?.ok) return setEnvio({ ok: false, texto: data?.message ?? 'Não foi possível enviar. Tente de novo.' })
+    setCliente({ nome: '', telefone: '' })
+    setEnvio({ ok: true, texto: data.conversando ? 'Este cliente já conversa com a loja no online. A simulação foi anotada na conversa.' : data.novo ? 'Lead criado no RAIO CRM.' : 'Este cliente já era lead. A simulação foi atualizada no RAIO CRM.' })
   }
 
   function addPay(tipo: Pay['tipo']) {
@@ -278,7 +304,8 @@ export function Simulador() {
           </Card>
         </div>
 
-        <Card className="h-fit p-5 lg:sticky lg:top-4">
+        <div className="grid h-fit gap-4 lg:sticky lg:top-4">
+        <Card className="p-5">
           <p className="font-semibold">Resumo para o vendedor</p>
           <div className="mt-2 divide-y divide-line">
             <div className="pb-2">
@@ -297,6 +324,19 @@ export function Simulador() {
           </div>
           <p className="mt-3 text-xs text-muted">Valores estimados pelas regras da loja. A comissão só vale depois que a venda é concluída no Tenfront.</p>
         </Card>
+
+        <Card className="p-5">
+          <p className="font-semibold">Cliente</p>
+          <p className="text-xs text-muted">Envie a simulação ao RAIO CRM para continuar o atendimento pelo WhatsApp. A comissão não é enviada.</p>
+          <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); void enviarCrm() }}>
+            <Input id="c-nome" label="Nome" autoComplete="off" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
+            <Input id="c-tel" label="WhatsApp com DDD" type="tel" inputMode="tel" autoComplete="off" placeholder="(73) 98888-7777" value={cliente.telefone} onChange={(e) => setCliente({ ...cliente, telefone: e.target.value })} />
+            <Button type="submit" loading={enviando} disabled={!cliente.nome.trim() || !telefoneOk || !(itens.length || trade)}>Enviar ao CRM</Button>
+            {!(itens.length || trade) && <p className="text-xs text-muted">Preencha o aparelho, um acessório ou a troca para enviar.</p>}
+            {envio && <Alert tone={envio.ok ? 'success' : 'danger'} title={envio.texto} />}
+          </form>
+        </Card>
+        </div>
       </div>
     </>
   )
