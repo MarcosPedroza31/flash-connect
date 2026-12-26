@@ -1,6 +1,6 @@
 // Edge Function: única porta de entrada do Flash Connect Agent (Mac Mini).
 // O agente se autentica com um token próprio (Bearer). Só o hash sha256 fica no banco.
-// Ações permitidas: heartbeat, claim, report e verificar_venda (leitura da API do Tenfront
+// Ações permitidas: heartbeat, claim, report, verificar_venda e verificar_entrada (leitura da API do Tenfront
 // com a chave da loja, que fica nos segredos e nunca vai para o agente). Nada além disso.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { json } from '../_shared/cors.ts'
@@ -56,6 +56,25 @@ Deno.serve(async (req) => {
         .filter((a) => d.itens.every((x) => (!x.imei && !x.sku) || has(a.produtos, x)) && (d.trocas ?? []).every((x) => !x.imei || has(a.trocas, x)))
         .map((a) => ({ id: a.id, sequencia: a.sequencia, valor_total_cents: a.valor_total_cents }))
       return json({ ok: true, encontrados })
+    }
+    case 'verificar_entrada': {
+      // Confere se os IMEIs da entrada já estão no estoque identificado da loja.
+      const { data: job } = await admin.from('automation_jobs').select('id, payload, agent_id, job_type').eq('id', String(body.job_id)).maybeSingle()
+      if (!job || job.agent_id !== agent.id || job.job_type !== 'lancar_entrada_tenfront') return json({ error: 'job' }, 404)
+      const d = job.payload as { loja_codigo: string; itens: { unidades?: { imei: string }[] }[] }
+      const key = Deno.env.get(`TENFRONT_KEY_${d.loja_codigo.toUpperCase()}`)
+      if (!key) return json({ error: 'sem_chave' }, 500)
+      const imeis = d.itens.flatMap((i) => (i.unidades ?? []).map((u) => u.imei)).filter(Boolean)
+      let achados = 0
+      for (const imei of imeis) {
+        const url = new URL('https://api.tenfront.com/v2/estoque-identificado')
+        url.searchParams.set('imei', imei); url.searchParams.set('limit', '5')
+        const r = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } })
+        if (!r.ok) return json({ error: `tenfront ${r.status}` }, 502)
+        // deno-lint-ignore no-explicit-any
+        if (((await r.json()).data ?? []).some((u: any) => u.imei_serial === imei && !u.excluido_em)) achados++
+      }
+      return json({ ok: true, total: imeis.length, achados })
     }
     case 'report': {
       const outcome = String(body.outcome)
