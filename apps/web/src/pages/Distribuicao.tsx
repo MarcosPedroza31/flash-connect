@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown, Database, Search, Truck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
-import { formatBRL, formatDateTime } from '@/lib/format'
+import { formatBRL, formatDate, formatDateTime } from '@/lib/format'
 import { cents } from '@/lib/tenfront'
 import { Alert, Button, Card, DemoBadge, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/utils'
@@ -15,7 +15,7 @@ type Produto = {
   id: string; nome: string; categoria: string | null; subcategoria: string | null
   menor_cents: number; media_cents: number; menor_antes_cents: number | null; cotado_em: string; ofertas: Oferta[]
 }
-type Resp = { atualizado_em: string | null; ve_fornecedor: boolean; categorias: string[]; total: number; produtos: Produto[] }
+type Resp = { atualizado_em: string | null; cotado_em?: string | null; ve_fornecedor: boolean; categorias: string[]; total: number; produtos: Produto[] }
 
 const PAGINA = 60
 const agora = new Date().toISOString()
@@ -75,6 +75,9 @@ export function Distribuicao() {
       )}
 
       <div className="mt-4 grid gap-3">
+        {data?.cotado_em && formatDate(data.cotado_em) !== formatDate(new Date()) && (
+          <Alert tone="warning" title={`Preços de ${formatDate(data.cotado_em)}`}>Os distribuidores ainda não atualizaram os preços hoje.</Alert>
+        )}
         {erro && <Alert tone="warning" title="Não foi possível carregar os preços agora. Tente de novo." />}
         {loading && !data && [0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}
         {!erro && data && data.produtos.length === 0 && !loading && (
