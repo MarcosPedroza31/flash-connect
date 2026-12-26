@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   'scanner.usar': 'Usar scanner',
   'custos.ver': 'Ver custos e margens',
   'distribuicao.ver': 'Consultar distribuição',
+  'distribuicao.fornecedor': 'Ver o nome do fornecedor na distribuição',
   'compras.gerir': 'Gerir compras',
   'financeiro.ver': 'Ver financeiro',
   'cobrancas.gerir': 'Gerir cobranças',
@@ -59,11 +60,11 @@ export const DEFAULT_ROLES: Record<RoleKey, { name: string; permissions: Permiss
   },
   financeiro: {
     name: 'Financeiro',
-    permissions: ['dashboard.executivo', 'financeiro.ver', 'cobrancas.gerir', 'comissoes.gerir', 'relatorios.ver', 'custos.ver', 'ia.usar'],
+    permissions: ['dashboard.executivo', 'financeiro.ver', 'cobrancas.gerir', 'comissoes.gerir', 'relatorios.ver', 'custos.ver', 'distribuicao.ver', 'ia.usar'],
   },
   estoquista: {
     name: 'Estoquista',
-    permissions: ['estoque.consultar', 'estoque.conferir', 'scanner.usar', 'dashboard.vendedor'],
+    permissions: ['estoque.consultar', 'estoque.conferir', 'scanner.usar', 'dashboard.vendedor', 'distribuicao.ver'],
   },
   comprador: {
     name: 'Comprador',
