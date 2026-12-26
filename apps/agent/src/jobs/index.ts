@@ -3,9 +3,10 @@
 //  - verify(job): CONFERE no sistema externo se a operação existe (usado após "sucesso" e "incerto")
 //  - writes:      true se a tarefa escreve em sistema externo (erro inesperado vira "incerto")
 //
-// Executores habilitados: lancar_venda_tenfront (Fase 2). O mapa das telas está
+// Executores habilitados: lancar_venda_tenfront e lancar_entrada_tenfront (Fase 2). O mapa das telas está
 // em docs/automacao-tenfront.md.
 import { tenfrontVenda } from './tenfront-venda.ts'
+import { tenfrontEntrada } from './tenfront-entrada.ts'
 
 export type JobResult = {
   outcome: 'sucesso' | 'verificado' | 'nao_encontrado' | 'falha' | 'incerto' | 'aguardando'
@@ -25,6 +26,7 @@ export type Gateway = (action: string, body?: Record<string, unknown>) => Promis
 export function executors(gateway: Gateway): Record<string, Executor> {
   return {
     lancar_venda_tenfront: tenfrontVenda(gateway),
+    lancar_entrada_tenfront: tenfrontEntrada(gateway),
     // sincronizar_facilist: facilistSync,       // Fase 3
   }
 }

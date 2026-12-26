@@ -12,7 +12,7 @@ import { LeitorCodigo, imeiValido, type Etiqueta } from '@/components/LeitorCodi
 
 type Store = { id: string; code: string; name: string }
 type Unidade = { imei: string; imei2: string | null; serial: string | null; noEstoque?: boolean }
-type Item = { key: string; codigo: string | null; descricao: string; ncm: string | null; quantidade: number; custo: string; identificado: boolean; unidades: Unidade[] }
+type Item = { key: string; codigo: string | null; descricao: string; ncm: string | null; quantidade: number; custo: string; identificado: boolean; produto_tenfront: string; cor: string; unidades: Unidade[] }
 type Entrada = { id: string; created_at: string; status: string; total_cents: number; fornecedor: { nome: string }; nota: { numero?: string }; job_id: string | null; tenfront_ref: string | null }
 
 const num = (s: string) => Math.round((Number(String(s).replace(/\./g, '').replace(',', '.')) || 0) * 100)
@@ -22,6 +22,10 @@ const uid = () => Math.random().toString(36).slice(2)
 const selectCls = 'h-11 w-full rounded-xl border border-line bg-surface px-3 text-[15px] text-ink'
 // Celular, smartwatch e afins (NCM 8517) ou descrição de aparelho: pede IMEI por unidade.
 const pedeImei = (descricao: string, ncm: string | null) => (ncm ?? '').startsWith('8517') || /iphone|celular|smartphone|galaxy|redmi|xiaomi|motorola|ipad|watch/i.test(descricao)
+
+// Cores como estão no Tenfront (Fiscal › Nota de entrada, conferido em 17/12/2026).
+const CORES = ['(PRODUCT) RED', 'Amarelo', 'Azul', 'Azul pacífico', 'Azul sierra', 'Branco', 'Burgundy', 'CAMUFLADA', 'Cinza-espacial', 'Cloud White', 'Coral', 'Cosmic Orange', 'Deep Blue', 'DK BRONZE', 'Dourado', 'Estelar', 'Glacier', 'Grafite', 'Jet Black', 'Lavender', 'Light Gold', 'Lilás', 'MARROM', 'Midnight', 'Mist Blue', 'Night Sky', 'Ouro rosé', 'Prata', 'Prateado', 'Preto', 'Preto brilhante', 'Preto espacial', 'Preto matte', 'Preto meia-noite', 'Rosa', 'Rose Gold', 'Roxo', 'Roxo profundo', 'Sage', 'Silver', 'Sky Blue', 'Space Gray', 'Star White', 'Starlight', 'Titânio azul', 'Titânio branco', 'Titânio deserto', 'Titânio natural', 'Titânio preto', 'Transparente', 'Ultramarino', 'Verde', 'Verde acinzentado', 'Verde meia-noite', 'Verde-alpino', 'Vermelho']
+const corDaDescricao = (d: string) => CORES.find((c) => new RegExp(`\\b${c.replace(/[()]/g, '')}\\b`, 'i').test(d)) ?? ''
 
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'warning' | 'info' | 'success' | 'danger' }> = {
   aguardando_aprovacao: { label: 'Aguardando aprovação', tone: 'warning' },
@@ -47,7 +51,9 @@ function lerXml(txt: string) {
     const p = d.getElementsByTagName('prod')[0]
     const descricao = t(p, 'xProd'); const ncm = t(p, 'NCM') || null
     const quantidade = Math.max(1, Math.round(Number(t(p, 'qCom')) || 1))
-    return { codigo: t(p, 'cProd') || null, descricao, ncm, quantidade, custo_cents: Math.round(Number(t(p, 'vUnCom')) * 100) || 0 }
+    // Alguns fornecedores mandam os IMEIs em "N. de Serie: ..." nas informações adicionais do item.
+    const imeis = [...new Set(t(d, 'infAdProd').match(/\b\d{15}\b/g) ?? [])].filter(imeiValido)
+    return { codigo: t(p, 'cProd') || null, descricao, ncm, quantidade, custo_cents: Math.round(Number(t(p, 'vUnCom')) * 100) || 0, imeis }
   })
   return {
     fornecedor: { nome: t(emit, 'xNome'), documento: t(emit, 'CNPJ') || t(emit, 'CPF') },
@@ -65,6 +71,27 @@ async function reduzir(file: File): Promise<{ data: string; media_type: string }
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   return { data: c.toDataURL('image/jpeg', 0.85).split(',')[1], media_type: 'image/jpeg' }
+}
+
+// Nome do produto como está no cadastro do Tenfront (o robô vincula a linha da nota a ele).
+function ProdutoTenfront({ value, sugestao, onChange }: { value: string; sugestao: string; onChange: (v: string) => void }) {
+  const [ops, setOps] = useState<string[]>([])
+  const id = useRef(`pt-${uid()}`).current
+  useEffect(() => {
+    const q = value.trim()
+    if (!supabase || q.length < 3) { setOps([]); return }
+    const t = setTimeout(async () => {
+      const { data } = await supabase!.functions.invoke('tenfront', { body: { acao: 'estoque', busca: q } })
+      setOps(data?.ok ? [...new Set((data.itens as { produto: string }[]).map((a) => a.produto))].slice(0, 12) : [])
+    }, 400)
+    return () => clearTimeout(t)
+  }, [value])
+  return (
+    <div>
+      <Input label="Produto no Tenfront" list={id} placeholder={`Ex.: ${sugestao.split(' ').slice(1, 4).join(' ')}`} value={value} onChange={(e) => onChange(e.target.value)} hint="Digite e escolha como aparece no cadastro do Tenfront." />
+      <datalist id={id}>{ops.map((o) => <option key={o} value={o} />)}</datalist>
+    </div>
+  )
 }
 
 export function Entrada() {
@@ -111,12 +138,14 @@ export function Entrada() {
     void loadEntradas()
   }, [loadEntradas])
 
-  function aplicarNota(n: { fornecedor: { nome: string; documento: string }; numero: string; serie: string; emissao: string; chave: string; valor_total_cents: number | null; itens: { codigo: string | null; descricao: string; ncm: string | null; quantidade: number; custo_cents: number }[] }) {
+  function aplicarNota(n: { fornecedor: { nome: string; documento: string }; numero: string; serie: string; emissao: string; chave: string; valor_total_cents: number | null; itens: { codigo: string | null; descricao: string; ncm: string | null; quantidade: number; custo_cents: number; imeis?: string[] }[] }) {
     setFornNome(n.fornecedor.nome); setFornDoc(n.fornecedor.documento)
     setNumero(n.numero); setSerie(n.serie); setEmissao(n.emissao); setChave(n.chave); setTotalNota(n.valor_total_cents)
-    const novos = n.itens.map((i) => ({ key: uid(), codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, quantidade: i.quantidade, custo: centsStr(i.custo_cents), identificado: pedeImei(i.descricao, i.ncm), unidades: [] }))
+    const novos = n.itens.map((i) => ({ key: uid(), codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, quantidade: i.quantidade, custo: centsStr(i.custo_cents), identificado: pedeImei(i.descricao, i.ncm), produto_tenfront: '', cor: corDaDescricao(i.descricao), unidades: (i.imeis ?? []).slice(0, i.quantidade).map((imei) => ({ imei, imei2: null, serial: null })) }))
     setItens(novos)
-    setAtivo(novos.find((i) => i.identificado)?.key ?? null)
+    setAtivo(novos.find((i) => i.identificado && i.unidades.length < i.quantidade)?.key ?? null)
+    const vindos = novos.reduce((t, i) => t + i.unidades.length, 0)
+    if (vindos) setMsg({ tone: 'warning', text: `${vindos} IMEIs vieram na própria nota. Confira com as caixas e complete os que faltam.` })
   }
 
   async function abrirXml(f: File | undefined) {
@@ -124,8 +153,8 @@ export function Entrada() {
     setMsg(null)
     try {
       const txt = await f.text()
-      aplicarNota(lerXml(txt))
       setXml(txt); setOrigem('xml')
+      aplicarNota(lerXml(txt))
     } catch (e) {
       setMsg({ tone: 'danger', text: (e as Error).message })
     } finally { if (xmlInput.current) xmlInput.current.value = '' }
@@ -198,6 +227,7 @@ export function Entrada() {
     if (!itens.length) p.push('pelo menos um produto')
     const faltam = itens.filter((i) => i.identificado && i.unidades.length !== i.quantidade)
     if (faltam.length) p.push(`IMEIs de ${faltam.map((i) => `${i.descricao} (${i.unidades.length}/${i.quantidade})`).join(', ')}`)
+    if (itens.some((i) => i.identificado && (!i.produto_tenfront.trim() || !i.cor))) p.push('produto do Tenfront e cor de cada aparelho')
     if (chave && chave.replace(/\D/g, '').length !== 44) p.push('chave de acesso com 44 dígitos')
     return p
   }, [fornNome, itens, chave])
@@ -209,7 +239,7 @@ export function Entrada() {
       store_id: storeId, origem, xml,
       fornecedor: { nome: fornNome.trim(), documento: fornDoc.replace(/\D/g, '') },
       nota: { numero, serie, chave: chave.replace(/\D/g, ''), emissao, valor_total_cents: totalNota },
-      itens: itens.map((i) => ({ codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, quantidade: i.quantidade, custo_cents: num(i.custo), identificado: i.identificado, unidades: i.unidades.map(({ imei, imei2, serial }) => ({ imei, imei2, serial })) })),
+      itens: itens.map((i) => ({ codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, quantidade: i.quantidade, custo_cents: num(i.custo), identificado: i.identificado, produto_tenfront: i.produto_tenfront.trim() || null, cor: i.cor || null, unidades: i.unidades.map(({ imei, imei2, serial }) => ({ imei, imei2, serial })) })),
       notes: obs,
     } })
     setEnviando(false)
@@ -250,7 +280,7 @@ export function Entrada() {
 
       <Card>
         <CardHeader title="2. Produtos e IMEIs" subtitle="Toque no produto e tire foto da caixa ou bipe o código do IMEI. Cada unidade recebe um IMEI."
-          action={<Button type="button" size="sm" variant="secondary" onClick={() => { const k = uid(); setItens((xs) => [...xs, { key: k, codigo: null, descricao: '', ncm: null, quantidade: 1, custo: '', identificado: true, unidades: [] }]); setAtivo(k) }}><Plus className="size-4" />Produto</Button>} />
+          action={<Button type="button" size="sm" variant="secondary" onClick={() => { const k = uid(); setItens((xs) => [...xs, { key: k, codigo: null, descricao: '', ncm: null, quantidade: 1, custo: '', identificado: true, produto_tenfront: '', cor: '', unidades: [] }]); setAtivo(k) }}><Plus className="size-4" />Produto</Button>} />
         <div className="grid gap-3 px-5 pb-5">
           {itens.some((i) => i.identificado) && (
             <div className="sticky top-2 z-10 rounded-xl border border-line bg-surface p-3 shadow-sm">
@@ -270,6 +300,14 @@ export function Entrada() {
                 <Input label="Custo unit. (R$)" inputMode="decimal" value={i.custo} onChange={(e) => set(i.key, { custo: e.target.value })} />
                 <label className="flex items-end gap-2 pb-3 text-sm"><input type="checkbox" checked={i.identificado} onChange={(e) => set(i.key, { identificado: e.target.checked, unidades: e.target.checked ? i.unidades : [] })} />Tem IMEI/serial</label>
               </div>
+              {i.identificado && (
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <ProdutoTenfront value={i.produto_tenfront} sugestao={i.descricao} onChange={(v) => set(i.key, { produto_tenfront: v })} />
+                  <label className="grid gap-1.5 text-sm"><span className="font-medium text-ink">Cor</span>
+                    <select className={selectCls} value={i.cor} onChange={(e) => set(i.key, { cor: e.target.value })}><option value="">Escolha</option>{CORES.map((c) => <option key={c}>{c}</option>)}</select>
+                  </label>
+                </div>
+              )}
               {i.identificado && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone={i.unidades.length === i.quantidade ? 'success' : 'warning'}>{i.unidades.length}/{i.quantidade} IMEIs</Badge>
