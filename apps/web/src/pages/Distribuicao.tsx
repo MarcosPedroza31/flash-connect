@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown, Database, Search, Truck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
+import { useFlags } from '@/lib/flags'
 import { formatBRL, formatDate, formatDateTime } from '@/lib/format'
 import { cents } from '@/lib/tenfront'
 import { Alert, Button, Card, DemoBadge, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui'
@@ -29,6 +30,7 @@ const DEMO: Resp = {
 
 export function Distribuicao() {
   const { demo } = useAuth()
+  const { flags, loading: lendoFlags } = useFlags()
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<{ busca: string; categoria: string | null; limite: number }>({ busca: '', categoria: null, limite: PAGINA })
   const [data, setData] = useState<Resp | null>(demo ? DEMO : null)
@@ -58,6 +60,9 @@ export function Distribuicao() {
         subtitle="Menor preço de cada produto entre os distribuidores"
         actions={demo ? <DemoBadge /> : undefined}
       />
+      {!demo && !lendoFlags && !flags.distribuicao && data?.ve_fornecedor && (
+        <div className="mb-3"><Alert title="Só você vê esta tela">Para liberar à equipe, ligue "Estoque da distribuição" em Admin, Funcionalidades.</Alert></div>
+      )}
       <form onSubmit={buscar} className="flex gap-2">
         <div className="flex-1"><Input id="busca-distribuicao" aria-label="Buscar produto" placeholder="Ex.: 18 pro max 256 preto" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" inputMode="search" /></div>
         <Button type="submit" loading={loading}><Search className="size-4" aria-hidden />Buscar</Button>
