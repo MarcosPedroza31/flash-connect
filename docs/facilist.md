@@ -24,4 +24,4 @@ A trava é do banco. As tabelas de fornecedores e de ofertas só abrem com `dist
 ## Limites conhecidos
 - A leitura precisa do Mac Mini ligado, do Chrome aberto com o Facilist logado e do Claude aberto.
 - O Facilist não publica API. Se o site mudar, a leitura falha e os preços antigos continuam na tela, com a data da última leitura.
-- Leitura com mais de 6 horas é recusada. Cotações com mais de 48 horas não entram no preço atual.
+- Leitura com mais de 6 horas é recusada. Cotações mais de 48 horas mais velhas que a mais nova da leitura não entram no preço atual; se a mais nova não é de hoje, a tela avisa a data.
