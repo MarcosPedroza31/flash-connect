@@ -3,13 +3,16 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Settings2, Sun, X } from 'lucide-react'
 import { CATEGORY_ORDER, MODULES } from '@/modules/registry'
 import { useAuth } from '@/lib/auth'
+import { useFlags } from '@/lib/flags'
 import { useTheme } from '@/design-system/theme'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui'
 
 function useVisibleModules() {
   const { can } = useAuth()
-  return MODULES.filter((m) => can(m.permission))
+  const { flags } = useFlags()
+  // Distribuição desligada: só o proprietário vê, para conferir. O banco aplica a mesma regra.
+  return MODULES.filter((m) => can(m.permission) && (m.id !== 'distribuicao' || flags.distribuicao || can('distribuicao.fornecedor')))
 }
 
 function Logo({ compact }: { compact?: boolean }) {
