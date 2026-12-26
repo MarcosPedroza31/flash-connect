@@ -58,8 +58,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, encontrados })
     }
     case 'gravar_distribuicao': {
-      // Leitura completa do Facilist. O banco confere se a tarefa é deste agente e grava tudo ou nada.
-      const { data, error } = await admin.rpc('agent_gravar_distribuicao', { p_agent_id: agent.id, p_job_id: String(body.job_id), p: body.leitura ?? {} })
+      // Leitura completa do Facilist, feita no Chrome do dono. O banco grava tudo ou nada.
+      const { data, error } = await admin.rpc('agent_gravar_distribuicao', { p_agent_id: agent.id, p: body.leitura ?? {} })
       return error ? json({ error: 'gravar_distribuicao' }, 400) : json({ ok: true, ...data })
     }
     case 'report': {

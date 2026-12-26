@@ -1,4 +1,5 @@
--- Preços da distribuição (Facilist). O robô lê o catálogo e grava por aqui.
+-- Preços da distribuição (Facilist). A leitura é feita no Chrome do dono e chega
+-- pelo agent-gateway.
 -- Decisão do dono: toda a equipe vê os preços; o NOME do fornecedor (e o local, que
 -- também o identifica) só para quem tem `distribuicao.fornecedor` (proprietário).
 -- A trava é do banco: as tabelas só abrem para essa permissão, e a equipe lê os
@@ -61,16 +62,24 @@ revoke all on public.distribution_suppliers, public.distribution_products, publi
 grant select on public.distribution_suppliers, public.distribution_products, public.distribution_offers to authenticated;
 
 -- Grava uma leitura completa, tudo ou nada. Chamada só pela Edge Function agent-gateway.
-create or replace function public.agent_gravar_distribuicao(p_agent_id uuid, p_job_id uuid, p jsonb)
+-- A tarefa entra na central de automação já concluída, sem nome de fornecedor. A chave
+-- com o horário da leitura impede gravar a mesma duas vezes.
+create or replace function public.agent_gravar_distribuicao(p_agent_id uuid, p jsonb)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare run bigint; n integer; np integer;
+declare run bigint; n integer; np integer; j uuid; lida timestamptz := (p->>'lida_em')::timestamptz;
 begin
-  if not exists (select 1 from public.automation_jobs where id = p_job_id and agent_id = p_agent_id
-                   and job_type = 'sincronizar_facilist' and status = 'em_execucao') then
-    raise exception 'tarefa nao pertence a este agente';
-  end if;
+  if not exists (select 1 from public.automation_agents where id = p_agent_id) then raise exception 'agente inexistente'; end if;
   if coalesce(jsonb_array_length(p->'ofertas'), 0) = 0 then raise exception 'leitura sem precos'; end if;
+  if lida is null or lida not between now() - interval '6 hours' and now() + interval '5 minutes' then raise exception 'leitura fora do prazo'; end if;
+  if exists (select 1 from public.sync_runs where integration_key = 'facilist' and status = 'concluida' and finished_at > lida) then
+    raise exception 'ja existe leitura mais nova';
+  end if;
+
+  insert into public.automation_jobs (job_type, status, priority, idempotency_key, agent_id, attempts)
+  values ('sincronizar_facilist', 'concluida', 9, 'facilist:' || (p->>'lida_em'), p_agent_id, 1)
+  on conflict (idempotency_key) do nothing returning id into j;
+  if j is null then return jsonb_build_object('repetida', true); end if;
 
   insert into public.distribution_suppliers (external_id, name, location)
     select distinct on (x->>'id') x->>'id', x->>'nome', nullif(x->>'local', '') from jsonb_array_elements(p->'fornecedores') x
@@ -81,19 +90,20 @@ begin
   on conflict (external_id) do update set name = excluded.name, category = excluded.category, subcategory = excluded.subcategory, updated_at = now();
   get diagnostics np = row_count;
 
-  insert into public.sync_runs (integration_key, status) values ('facilist', 'em_execucao') returning id into run;
+  insert into public.sync_runs (integration_key, status, started_at) values ('facilist', 'em_execucao', lida) returning id into run;
   insert into public.distribution_offers (sync_run_id, product_id, supplier_id, price_cents, quoted_at, origin, note, sold_out)
     select run, x->>'produto_id', x->>'fornecedor_id', (x->>'valor_cents')::bigint, (x->>'cotado_em')::timestamptz,
            nullif(x->>'origem', ''), nullif(x->>'observacao', ''), coalesce((x->>'esgotado')::boolean, false)
     from jsonb_array_elements(p->'ofertas') x;
   get diagnostics n = row_count;
 
-  update public.sync_runs set status = 'concluida', finished_at = now(), items = n where id = run;
-  update public.integrations set status = 'ok', last_check_at = now(), last_error = null, updated_at = now() where key = 'facilist';
+  update public.sync_runs set status = 'concluida', finished_at = lida, items = n where id = run;
+  update public.automation_jobs set result_summary = n || ' preços de ' || np || ' produtos atualizados' where id = j;
+  update public.integrations set status = 'ok', last_check_at = lida, last_error = null, updated_at = now() where key = 'facilist';
   return jsonb_build_object('ofertas', n, 'produtos', np);
 end $$;
-revoke execute on function public.agent_gravar_distribuicao(uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function public.agent_gravar_distribuicao(uuid, uuid, jsonb) to service_role;
+revoke execute on function public.agent_gravar_distribuicao(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.agent_gravar_distribuicao(uuid, jsonb) to service_role;
 
 -- Leitura da equipe. Fornecedor, local e observação só saem com `distribuicao.fornecedor`.
 create or replace function public.distribuicao_precos(p_busca text default null, p_categoria text default null, p_limite integer default 60)
@@ -157,22 +167,3 @@ begin
 end $$;
 revoke execute on function public.distribuicao_precos(text, text, integer) from public, anon;
 grant execute on function public.distribuicao_precos(text, text, integer) to authenticated;
-
--- Pede uma leitura agora. Prioridade baixa: venda na fila passa na frente.
-create or replace function public.pedir_leitura_facilist()
-returns uuid
-language plpgsql security definer set search_path = public as $$
-declare j uuid;
-begin
-  if not public.tem_permissao('automacao.aprovar') then raise exception 'sem permissao' using errcode = '42501'; end if;
-  select id into j from public.automation_jobs
-   where job_type = 'sincronizar_facilist' and status in ('pendente', 'na_fila', 'em_execucao') limit 1;
-  if found then return j; end if;
-  insert into public.automation_jobs (job_type, status, priority, idempotency_key)
-  values ('sincronizar_facilist', 'na_fila', 9, 'facilist:' || gen_random_uuid()) returning id into j;
-  insert into public.audit_logs (actor_id, action, target, operation_id, result)
-  values (auth.uid(), 'distribuicao.pedir_leitura', 'facilist', j::text, 'na_fila');
-  return j;
-end $$;
-revoke execute on function public.pedir_leitura_facilist() from public, anon;
-grant execute on function public.pedir_leitura_facilist() to authenticated;

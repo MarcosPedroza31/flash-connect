@@ -6,7 +6,8 @@
   "description": "Flash Connect Agent: executor de automações no Mac Mini",
   "scripts": {
     "start": "node --experimental-strip-types src/index.ts",
-    "entrar-facilist": "node --experimental-strip-types src/entrar-facilist.ts"
+    "importar-facilist": "node --experimental-strip-types src/importar-facilist.ts",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": { "playwright": "^1.57.0" },
   "engines": { "node": ">=22.6" }

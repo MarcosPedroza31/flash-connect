@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ChevronDown, Database, RefreshCw, Search, Truck } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ChevronDown, Database, Search, Truck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
 import { formatBRL, formatDateTime } from '@/lib/format'
@@ -28,14 +28,13 @@ const DEMO: Resp = {
 }
 
 export function Distribuicao() {
-  const { demo, can } = useAuth()
+  const { demo } = useAuth()
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<{ busca: string; categoria: string | null; limite: number }>({ busca: '', categoria: null, limite: PAGINA })
   const [data, setData] = useState<Resp | null>(demo ? DEMO : null)
   const [loading, setLoading] = useState(!demo)
   const [erro, setErro] = useState(false)
   const [aberto, setAberto] = useState<string | null>(null)
-  const [pedido, setPedido] = useState<{ ok: boolean; texto: string } | null>(null)
 
   useEffect(() => {
     if (demo || !supabase) return
@@ -52,20 +51,13 @@ export function Distribuicao() {
 
   const buscar = (e: FormEvent) => { e.preventDefault(); setFiltro((f) => ({ ...f, busca: q.trim(), limite: PAGINA })) }
 
-  const pedirLeitura = useCallback(async () => {
-    if (!supabase) return
-    const { error } = await supabase.rpc('pedir_leitura_facilist')
-    setPedido(error ? { ok: false, texto: 'Não foi possível pedir a leitura agora.' } : { ok: true, texto: 'Leitura pedida. O robô atualiza os preços quando chegar a vez dela na fila.' })
-  }, [])
-
   return (
     <>
       <PageHeader
         title="Estoque da distribuição"
         subtitle="Menor preço de cada produto entre os distribuidores"
-        actions={demo ? <DemoBadge /> : can('automacao.aprovar') && <Button variant="secondary" size="sm" onClick={pedirLeitura}><RefreshCw className="size-4" aria-hidden />Pedir leitura</Button>}
+        actions={demo ? <DemoBadge /> : undefined}
       />
-      {pedido && <div className="mb-3"><Alert tone={pedido.ok ? 'success' : 'danger'} title={pedido.texto} /></div>}
       <form onSubmit={buscar} className="flex gap-2">
         <div className="flex-1"><Input id="busca-distribuicao" aria-label="Buscar produto" placeholder="Ex.: 18 pro max 256 preto" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" inputMode="search" /></div>
         <Button type="submit" loading={loading}><Search className="size-4" aria-hidden />Buscar</Button>
@@ -86,7 +78,7 @@ export function Distribuicao() {
         {erro && <Alert tone="warning" title="Não foi possível carregar os preços agora. Tente de novo." />}
         {loading && !data && [0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}
         {!erro && data && data.produtos.length === 0 && !loading && (
-          <Card><EmptyState icon={Truck} title={data.atualizado_em ? 'Nada encontrado' : 'Ainda não há preços'} description={data.atualizado_em ? 'Tente outro nome ou parte do nome.' : 'Os preços aparecem aqui depois da primeira leitura do robô.'} /></Card>
+          <Card><EmptyState icon={Truck} title={data.atualizado_em ? 'Nada encontrado' : 'Ainda não há preços'} description={data.atualizado_em ? 'Tente outro nome ou parte do nome.' : 'Os preços aparecem aqui depois da primeira leitura.'} /></Card>
         )}
         {data?.produtos.map((p) => {
           const dif = p.menor_antes_cents == null ? 0 : p.menor_cents - p.menor_antes_cents
