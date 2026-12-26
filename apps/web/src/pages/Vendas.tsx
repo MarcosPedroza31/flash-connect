@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Plus, Search, Send, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
@@ -6,6 +7,7 @@ import { formatBRL, formatDateTime } from '@/lib/format'
 import { Alert, Badge, Button, Card, CardHeader, Input, PageHeader, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
+import { textoPagamento, type SimulacaoParaVenda } from '@/lib/simulacao'
 
 // Central de vendas: monta o atendimento (cliente, troca, produtos, pagamento),
 // manda para aprovação e o robô lança no Tenfront pelo Atendimento completo.
@@ -37,22 +39,26 @@ const JOB: Record<string, { label: string; tone: 'neutral' | 'warning' | 'info' 
 const num = (s: string) => Math.round((Number(String(s).replace(/\./g, '').replace(',', '.')) || 0) * 100)
 const brl = (c: number) => formatBRL(c / 100)
 const uid = () => Math.random().toString(36).slice(2)
+const reais = (v: number) => v.toFixed(2).replace('.', ',')
 const selectCls = 'h-11 w-full rounded-xl border border-line bg-surface px-3 text-[15px] text-ink'
 
 export function Vendas() {
   const { profile, can } = useAuth()
   const verTodas = can('vendas.ver_todas')
   const [stores, setStores] = useState<Store[]>([])
-  const [storeId, setStoreId] = useState('')
+  // Veio do botão "Virar venda" do simulador: abre com cliente, troca e pagamento prontos.
+  const navigate = useNavigate()
+  const sim = (useLocation().state as { simulacao?: SimulacaoParaVenda } | null)?.simulacao ?? null
+  const [storeId, setStoreId] = useState(sim?.store_id ?? '')
   const [vendedores, setVendedores] = useState<Record<string, string[]>>({})
   const [vendedor, setVendedor] = useState('')
   const [doc, setDoc] = useState('')
-  const [nome, setNome] = useState('')
+  const [nome, setNome] = useState(sim?.customer_name ?? '')
   const [itens, setItens] = useState<Item[]>([])
-  const [trocas, setTrocas] = useState<Troca[]>([])
-  const [pags, setPags] = useState<Pag[]>([])
+  const [trocas, setTrocas] = useState<Troca[]>(() => (sim?.quote.troca ? [{ key: uid(), produto: sim.quote.troca.nome, imei: '', cor: '', avarias: sim.quote.troca.avarias.filter((a) => AVARIAS.includes(a)), proposta: reais(sim.quote.troca.valor) }] : []))
+  const [pags, setPags] = useState<Pag[]>(() => (sim?.pagamentos ?? []).map((p) => ({ key: uid(), forma: p.tipo === 'vista' ? 'Pix' : 'Cartão', valor: reais(p.valor), maquina: '', bandeira: '', parcelas: p.tipo === 'cartao' ? String(p.parcelas).padStart(2, '0') : '' })))
   const [obs, setObs] = useState('')
-  const [busca, setBusca] = useState('')
+  const [busca, setBusca] = useState(sim?.busca ?? '')
   const [achados, setAchados] = useState<Achado[] | null>(null)
   const [buscando, setBuscando] = useState(false)
   const [enviando, setEnviando] = useState(false)
@@ -93,6 +99,15 @@ export function Vendas() {
     setAchados(data?.ok ? (data.itens as Achado[]) : [])
     setBuscando(false)
   }
+  // Vindo da simulação, já procura o aparelho; quem vende escolhe a unidade (IMEI).
+  useEffect(() => { if (sim?.busca) void buscar(undefined, sim.busca) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Desconto que leva o preço do estoque ao valor combinado na simulação.
+  function descontoDaSimulacao(preco_cents: number) {
+    if (!sim || itens.length) return ''
+    const dif = preco_cents - Math.round((sim.valorAparelho - sim.descontoVista) * 100)
+    return sim.valorAparelho > 0 && dif > 0 ? reais(dif / 100) : ''
+  }
   const daLoja = (achados ?? []).filter((a) => a.codigo === store?.code && (a.preco_varejo_cents ?? 0) > 0)
 
   const totalItens = itens.reduce((t, i) => t + i.valor_cents - num(i.desconto), 0)
@@ -115,7 +130,7 @@ export function Vendas() {
   async function enviar() {
     if (!supabase || !store || problemas.length) return
     setEnviando(true); setMsg(null)
-    const { error } = await supabase.rpc('criar_pedido_venda', { p: {
+    const { data: pedido, error } = await supabase.rpc('criar_pedido_venda', { p: {
       store_id: store.id,
       seller_name: vendedor || null,
       customer: { documento: doc.replace(/\D/g, ''), nome: nome.trim() || undefined },
@@ -126,6 +141,10 @@ export function Vendas() {
     } })
     setEnviando(false)
     if (error) { setMsg({ tone: 'danger', text: error.message }); return }
+    if (sim) {
+      await supabase.from('simulations').update({ sale_request_id: (pedido as { id: string }).id }).eq('id', sim.id)
+      navigate('.', { replace: true, state: null })
+    }
     setMsg({ tone: 'success', text: 'Venda enviada. Depois da aprovação, o robô lança no Tenfront.' })
     setItens([]); setTrocas([]); setPags([]); setDoc(''); setNome(''); setObs(''); setAchados(null); setBusca('')
     void loadPedidos()
@@ -135,6 +154,15 @@ export function Vendas() {
     <>
       <PageHeader title="Central de vendas" subtitle="Monte o atendimento; depois da aprovação o robô lança no Tenfront" />
       {msg && <div className="mb-4"><Alert tone={msg.tone} title={msg.text} /></div>}
+      {sim && (
+        <div className="mb-4">
+          <Alert tone={sim.sale_request_id ? 'warning' : 'info'} title={sim.sale_request_id ? 'Esta simulação já gerou um pedido. Confira antes de enviar outro.' : `Simulação de ${sim.customer_name}`}>
+            <p>Combinado: {[...sim.quote.itens.map((i) => `${i.nome} por ${formatBRL(i.valor)}`), ...sim.quote.pagamentos.map(textoPagamento)].join('; ')}.</p>
+            {sim.quote.troca?.avarias.some((a) => !AVARIAS.includes(a)) && <p>Avarias sem opção igual aqui: {sim.quote.troca.avarias.filter((a) => !AVARIAS.includes(a)).join(', ')}.</p>}
+            <p>Escolha os produtos no estoque e complete CPF{sim.quote.troca ? ', IMEI da troca' : ''}{sim.pagamentos.some((p) => p.tipo === 'cartao') ? ', máquina e bandeira' : ''}.{sim.pagamentos.some((p) => p.tipo === 'vista') && ' O pagamento à vista entrou como Pix; troque se for dinheiro.'}</p>
+          </Alert>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <div className="grid gap-4">
@@ -199,7 +227,7 @@ export function Vendas() {
               {!buscando && achados && daLoja.length === 0 && <p className="text-sm text-muted">Nada com preço nesta loja.</p>}
               {!buscando && daLoja.slice(0, 15).map((a, i) => (
                 <button key={i} type="button" className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-left text-sm hover:bg-ink/5"
-                  onClick={() => setItens((its) => (a.imei && its.some((x) => x.imei === a.imei) ? its : [...its, { key: uid(), nome: [a.produto, a.memoria, a.cor].filter(Boolean).join(' · '), imei: a.imei, sku: a.imei ? null : a.sku, valor_cents: a.preco_varejo_cents!, desconto: '' }]))}>
+                  onClick={() => setItens((its) => (a.imei && its.some((x) => x.imei === a.imei) ? its : [...its, { key: uid(), nome: [a.produto, a.memoria, a.cor].filter(Boolean).join(' · '), imei: a.imei, sku: a.imei ? null : a.sku, valor_cents: a.preco_varejo_cents!, desconto: descontoDaSimulacao(a.preco_varejo_cents!) }]))}>
                   <span><span className="font-medium text-ink">{a.produto}</span> <span className="text-muted">{[a.memoria, a.cor].filter(Boolean).join(' · ')}</span><br /><span className="text-xs text-muted">{a.imei ? `IMEI ${a.imei}` : `SKU ${a.sku ?? '—'} · ${a.quantidade} em estoque`}</span></span>
                   <span className="tabular font-semibold">{brl(a.preco_varejo_cents!)}</span>
                 </button>
