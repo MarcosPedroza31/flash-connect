@@ -2,7 +2,7 @@
 // Entrega ao CRM os produtos que os fornecedores têm hoje, para venda sob encomenda.
 // Nunca devolve custo, fornecedor, local nem observação.
 //
-// Segredo: CRM_TOKEN (um texto longo e aleatório, o mesmo digitado no RAIO).
+// Segredo no Vault, lido por crm_config(): crm_token (longo e aleatório, o mesmo do RAIO).
 // Publicar com verify_jwt desligado: quem protege é o token.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -13,9 +13,11 @@ const same = async (a: string, b: string) => {
 }
 
 Deno.serve(async (req) => {
-  const token = Deno.env.get('CRM_TOKEN')
-  if (!token || token.length < 32 || !(await same(req.headers.get('x-crm-token') ?? '', token))) return new Response('não autorizado', { status: 401 })
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const { data: cfg, error: cfgError } = await db.rpc('crm_config')
+  if (cfgError) return new Response('erro', { status: 500 })
+  const token = cfg?.crm_token
+  if (!token || token.length < 32 || !(await same(req.headers.get('x-crm-token') ?? '', token))) return new Response('não autorizado', { status: 401 })
 
   const { data: run, error } = await db.from('sync_runs').select('id, finished_at').eq('integration_key', 'facilist').eq('status', 'concluida')
     .order('id', { ascending: false }).limit(1).maybeSingle()
