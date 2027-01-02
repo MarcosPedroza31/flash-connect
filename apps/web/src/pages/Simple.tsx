@@ -65,6 +65,7 @@ function PushCard() {
             No Safari, toque em <Share className="inline size-4" /> Compartilhar e depois em <SquarePlus className="inline size-4" /> Adicionar à Tela de Início. Abra o Flash Connect pelo ícone e volte aqui. Precisa do iOS 16.4 ou mais novo.
           </Alert>
         )}
+        {estado === 'app_nativo' && <Alert tone="info" title="Notificações chegam numa próxima versão do app">Por enquanto, para receber avisos, use também o atalho do Flash Connect na Tela de Início (Safari › Compartilhar › Adicionar à Tela de Início).</Alert>}
         {estado === 'sem_suporte' && <Alert tone="warning" title="Este navegador não recebe notificações">No iPhone, use o app instalado na Tela de Início (iOS 16.4+).</Alert>}
         {estado === 'bloqueado' && <Alert tone="warning" title="Notificações bloqueadas">Libere em Ajustes › Notificações › Flash Connect e volte aqui.</Alert>}
         {estado === 'desativado' && <Button className="w-full" onClick={() => void ligar()} loading={busy}><BellRing className="size-4" />Ativar notificações neste aparelho</Button>}
